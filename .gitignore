@@ -3,6 +3,9 @@
 **/build/
 !**/src/**/build/
 
+# Maven
+.mvn/
+
 # Gradle Wrapper
 !gradle-wrapper.jar
 !gradle-wrapper.properties
