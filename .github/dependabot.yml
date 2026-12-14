@@ -25,3 +25,14 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "saturday"
+      time: "10:00"
+      timezone: "Asia/Manila"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
