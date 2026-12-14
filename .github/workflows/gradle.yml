@@ -32,7 +32,7 @@ jobs:
 
       - name: Build and Push Docker Image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: mr-smithers-excellent/docker-build-push@v6.8
+        uses: mr-smithers-excellent/docker-build-push@v6.11
         with:
           image: elleined/file-server-api
           tags: latest
