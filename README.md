@@ -25,10 +25,10 @@ A RESTful File Server API built with Java 25 and Spring Boot 3.5. It manages UUI
 .
 ├── deployment/
 │   ├── dev/
-│   │   ├── .env                  # Local development environment overrides
+│   │   ├── .env                  # Local dev overrides (gitignored; copy from .env.example)
 │   │   └── .env.example          # Development environment template
 │   └── prod/
-│       ├── .env                  # Production environment & container variables
+│       ├── .env                  # Prod env & container variables (gitignored; copy from .env.example)
 │       ├── .env.example          # Production environment template
 │       └── docker-compose.yaml   # Production Docker Compose setup
 ├── src/
@@ -46,86 +46,97 @@ A RESTful File Server API built with Java 25 and Spring Boot 3.5. It manages UUI
 
 Application settings are configured in [src/main/resources/application.properties](src/main/resources/application.properties) with dev-ready defaults and can be overridden via environment variables:
 
-| Variable | Description | Default | Prod Example |
+| Variable | Description | Dev Default | Prod Example |
 | :--- | :--- | :--- | :--- |
-| `UPLOAD_PATH` | Directory path where uploaded folders/files are stored | `./src/main/resources/folder` | `/uploads` (fixed in Docker Compose) |
+| `UPLOAD_PATH` | Directory where uploaded folders/files are stored (must exist, non-symlink) | `./src/main/resources/folder` | `/uploads` (fixed in Docker Compose) |
 | `PORT` | HTTP server port | `8090` | `8091` |
-| `MAX_FILE_SIZE` | Max multipart file and request size (falls back to `MAX_FILE_SIZE_IN_MB`) | `3MB` | `3MB` |
+| `MAX_FILE_SIZE` | Max multipart file and request size | `3MB` | `3MB` |
 | `LOG_LEVEL` | Log level for `com.elleined.file_server_api` | `DEBUG` | `INFO` |
-| `ALLOWED_ORIGINS` | Comma-separated CORS allowed origins | `http://localhost:4200,http://localhost:5173` | `http://localhost:4200,http://localhost:5173` |
+| `ALLOWED_ORIGINS` | Comma-separated CORS allowed origins | Common localhost ports (`3000`–`9000`) | Set to your prod frontend origin(s) |
 | `SPRING_OPENAPI_ENABLED` | Enables OpenAPI docs and Swagger UI | `true` | `false` |
 
-Additional variables in [deployment/prod/.env.example](deployment/prod/.env.example) used by Docker Compose:
+Additional variables in [deployment/prod/.env.example](deployment/prod/.env.example) used by [docker-compose.yaml](deployment/prod/docker-compose.yaml):
 
-| Variable | Description | Example |
+| Variable | Description | Example / Default |
 | :--- | :--- | :--- |
 | `TZ` | Container timezone | `Asia/Manila` |
 | `CONTAINER_NAME` | Docker container name | `file-server-api` |
 | `IMAGE_TAG` | Docker image tag for `elleined/file-server-api` | `latest` |
-| `HOST_UPLOAD_PATH` | Host directory mounted into `/uploads` | `/path/to/fsa_uploads` |
-| `UID` / `GID` | Optional container user/group IDs (defaults to `1000:1000`) | `1000` |
+| `HOST_UPLOAD_PATH` | **Required.** Host directory mounted into `/uploads` | `/path/to/fsa_uploads` |
+| `UID` / `GID` | Container user/group IDs (match host owner of `HOST_UPLOAD_PATH`) | `1000` / `1000` |
 | `NETWORK_NAME` | Docker network name | `prod-fsa-network` |
 
 ## Setup & Running in Development Mode
 
-Because [src/main/resources/application.properties](src/main/resources/application.properties) includes sensible development defaults, you can run the project immediately without setting environment variables first.
+Because [src/main/resources/application.properties](src/main/resources/application.properties) includes working dev defaults (`PORT=8090`, `UPLOAD_PATH=./src/main/resources/folder`), you can start immediately without extra setup.
 
-1. **Optional: Customize dev environment variables**
-   Copy [deployment/dev/.env.example](deployment/dev/.env.example) to `deployment/dev/.env` if you want to override defaults (such as `PORT`, `UPLOAD_PATH`, or `ALLOWED_ORIGINS`).
+1. **Optional: Create your local `.env` file**
+   Only needed if you want to override defaults (e.g., `PORT`, `UPLOAD_PATH`, `ALLOWED_ORIGINS`):
+   ```bash
+   # Linux / macOS
+   cp deployment/dev/.env.example deployment/dev/.env
+   ```
+   ```powershell
+   # Windows PowerShell
+   Copy-Item deployment/dev/.env.example deployment/dev/.env
+   ```
 
-2. **Prepare the upload directory**
-   Ensure `./src/main/resources/folder` (or your custom `UPLOAD_PATH`) exists. On Linux/macOS, restrict its permissions to `rwx------`:
+2. **Ensure the upload directory exists**
+   The default `./src/main/resources/folder` is already present in the repository. If you point `UPLOAD_PATH` to a custom directory, create it first (the app uses `toRealPath(LinkOption.NOFOLLOW_LINKS)`, so the directory must exist and cannot be a symlink). On Linux/macOS, lock down permissions:
    ```bash
    mkdir -p ./src/main/resources/folder
    chmod 700 ./src/main/resources/folder
    ```
 
-3. **Run the application**
-   Run `FileServerApiApplication` from your IDE (e.g., IntelliJ IDEA) and load `deployment/dev/.env` in your Run Configuration.
+3. **Run the application from your IDE**
+   - Open `FileServerApiApplication` (`src/main/java/com/elleined/file_server_api/FileServerApiApplication.java`) and run it using **JDK 25**.
+   - If you created `deployment/dev/.env`, load it in your IDE Run Configuration (e.g., in IntelliJ IDEA: **Run/Debug Configurations** → **Modify options** → **Environment variables** / EnvFile plugin → select `deployment/dev/.env`).
 
 4. **Verify it is running**
-   - Health check: `http://localhost:8090/api/v2/fsa/actuator/health`
+   - Health check (expects `{"status":"UP"}`): `http://localhost:8090/api/v2/fsa/actuator/health`
    - Swagger UI: `http://localhost:8090/api/v2/fsa/swagger-ui/index.html`
 
 ## Setup & Running in Production Mode (Docker)
 
-1. **Configure production environment variables**
-   Copy [deployment/prod/.env.example](deployment/prod/.env.example) to `deployment/prod/.env` and set your production values (`HOST_UPLOAD_PATH`, `PORT`, `ALLOWED_ORIGINS`, `IMAGE_TAG`, etc.).
+1. **Create and configure `deployment/prod/.env`**
+   ```bash
+   cp deployment/prod/.env.example deployment/prod/.env
+   ```
+   Edit `deployment/prod/.env` and check these key values before starting:
+   - `HOST_UPLOAD_PATH`: Real directory on the host machine (must exist, not a symlink).
+   - `ALLOWED_ORIGINS`: Set to your actual production frontend URL(s).
+   - `UID` / `GID`: Uncomment and set to match the host user owning `HOST_UPLOAD_PATH` (run `id -u` and `id -g` to check; defaults to `1000:1000`). The container runs as non-root with a read-only filesystem, so mismatched ownership will cause upload write errors.
+   - `PORT` (`8091`), `IMAGE_TAG` (`latest` or a pinned release), and `SPRING_OPENAPI_ENABLED` (`false`).
 
 2. **Prepare the host upload directory**
-   Ensure `HOST_UPLOAD_PATH` exists on the host with `rwx------` permissions:
+   Replace `/path/to/fsa_uploads` with your `HOST_UPLOAD_PATH`:
    ```bash
-   mkdir -p /home/denielle/fsa_uploads
-   chmod 700 /home/denielle/fsa_uploads
+   mkdir -p /path/to/fsa_uploads
+   chmod 700 /path/to/fsa_uploads
    ```
 
-3. **Start the container**
-   Run Docker Compose from the `deployment/prod` directory so it picks up `deployment/prod/.env`:
+3. **Pull the image and start the container**
+   Run Docker Compose from `deployment/prod` so it automatically reads `deployment/prod/.env`:
    ```bash
    cd deployment/prod
+   docker compose pull
    docker compose up -d
    ```
 
-4. **Check status and logs**
+4. **Verify status, health, and logs**
    ```bash
    docker compose ps
    docker compose logs -f
    ```
-   Health check endpoint (using default prod `PORT=8091`): `http://localhost:8091/api/v2/fsa/actuator/health`
+   Health check (default `PORT=8091`, expects `{"status":"UP"}`): `http://localhost:8091/api/v2/fsa/actuator/health`
 
-### Building the Docker Image Locally (Optional)
-
-If you want to build a Docker image from local source instead of pulling `elleined/file-server-api:${IMAGE_TAG}`:
-
-```bash
-./gradlew bootJar
-docker build -t elleined/file-server-api:local .
-```
+5. **Common day-2 commands** (run from `deployment/prod`):
+   - Stop: `docker compose down`
+   - Update to newer image & restart: `docker compose pull && docker compose up -d`
 
 ## Access API Endpoints Easily
 
-- **Swagger UI** (available when `SPRING_OPENAPI_ENABLED=true`):
-  - Dev (`PORT=8090`): [http://localhost:8090/api/v2/fsa/swagger-ui/index.html](http://localhost:8090/api/v2/fsa/swagger-ui/index.html)
+**Swagger UI** (dev, when `SPRING_OPENAPI_ENABLED=true`): [http://localhost:8090/api/v2/fsa/swagger-ui/index.html](http://localhost:8090/api/v2/fsa/swagger-ui/index.html)
 
 ## Java File Handling & Security Notes
 
