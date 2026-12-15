@@ -12,7 +12,7 @@ services:
     environment:
       - TZ=${TZ:-Asia/Manila}
       - JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0
-      - UPLOAD_PATH=${UPLOAD_PATH:?UPLOAD_PATH is required}
+      - UPLOAD_PATH=/uploads
       - PORT=${PORT:?PORT is required}
       - MAX_FILE_SIZE=${MAX_FILE_SIZE:-3MB}
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
@@ -23,7 +23,7 @@ services:
     networks:
       - fsa-network
     volumes:
-      - ${HOST_UPLOAD_PATH:?HOST_UPLOAD_PATH is required}:${UPLOAD_PATH}
+      - ${HOST_UPLOAD_PATH:?HOST_UPLOAD_PATH is required}:/uploads
     tmpfs:
       - /tmp:size=64m
     deploy:

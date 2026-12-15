@@ -48,8 +48,8 @@ Application settings are configured in [src/main/resources/application.propertie
 
 | Variable | Description | Default | Prod Example |
 | :--- | :--- | :--- | :--- |
-| `UPLOAD_PATH` | Directory path where uploaded folders/files are stored | `./src/main/resources/folder` | `/uploads` |
-| `PORT` | HTTP server port | `8099` | `8085` |
+| `UPLOAD_PATH` | Directory path where uploaded folders/files are stored | `./src/main/resources/folder` | `/uploads` (fixed in Docker Compose) |
+| `PORT` | HTTP server port | `8090` | `8091` |
 | `MAX_FILE_SIZE` | Max multipart file and request size (falls back to `MAX_FILE_SIZE_IN_MB`) | `3MB` | `3MB` |
 | `LOG_LEVEL` | Log level for `com.elleined.file_server_api` | `DEBUG` | `INFO` |
 | `ALLOWED_ORIGINS` | Comma-separated CORS allowed origins | `http://localhost:4200,http://localhost:5173` | `http://localhost:4200,http://localhost:5173` |
@@ -61,8 +61,8 @@ Additional variables in [deployment/prod/.env.example](deployment/prod/.env.exam
 | :--- | :--- | :--- |
 | `TZ` | Container timezone | `Asia/Manila` |
 | `CONTAINER_NAME` | Docker container name | `file-server-api` |
-| `IMAGE_TAG` | Docker image tag for `elleined/file-server-api` | `v2.0.1` |
-| `HOST_UPLOAD_PATH` | Host directory mounted into `UPLOAD_PATH` | `/path/to/fsa_uploads` |
+| `IMAGE_TAG` | Docker image tag for `elleined/file-server-api` | `latest` |
+| `HOST_UPLOAD_PATH` | Host directory mounted into `/uploads` | `/path/to/fsa_uploads` |
 | `UID` / `GID` | Optional container user/group IDs (defaults to `1000:1000`) | `1000` |
 | `NETWORK_NAME` | Docker network name | `prod-fsa-network` |
 
@@ -81,30 +81,11 @@ Because [src/main/resources/application.properties](src/main/resources/applicati
    ```
 
 3. **Run the application**
-   - **Using an IDE (e.g., IntelliJ IDEA):**
-     Run `FileServerApiApplication` directly (optionally load `deployment/dev/.env` in your Run Configuration).
-   - **Using the terminal (Linux/macOS):**
-     ```bash
-     # Zero-config run using defaults:
-     ./gradlew bootRun
-
-     # Or load overrides from deployment/dev/.env first:
-     set -a && source deployment/dev/.env && set +a
-     ./gradlew bootRun
-     ```
-   - **Using the terminal (Windows PowerShell):**
-     ```powershell
-     # Zero-config run using defaults:
-     .\gradlew.bat bootRun
-
-     # Or load overrides from deployment/dev/.env first:
-     Get-Content deployment/dev/.env | Where-Object { $_ -and $_ -notmatch '^#' } | ForEach-Object { $k, $v = $_ -split '=', 2; [Environment]::SetEnvironmentVariable($k, $v, 'Process') }
-     .\gradlew.bat bootRun
-     ```
+   Run `FileServerApiApplication` from your IDE (e.g., IntelliJ IDEA) and load `deployment/dev/.env` in your Run Configuration.
 
 4. **Verify it is running**
-   - Health check: `http://localhost:8099/api/v2/fsa/actuator/health`
-   - Swagger UI: `http://localhost:8099/api/v2/fsa/swagger-ui/index.html`
+   - Health check: `http://localhost:8090/api/v2/fsa/actuator/health`
+   - Swagger UI: `http://localhost:8090/api/v2/fsa/swagger-ui/index.html`
 
 ## Setup & Running in Production Mode (Docker)
 
@@ -130,7 +111,7 @@ Because [src/main/resources/application.properties](src/main/resources/applicati
    docker compose ps
    docker compose logs -f
    ```
-   Health check endpoint (using default prod `PORT=8085`): `http://localhost:8085/api/v2/fsa/actuator/health`
+   Health check endpoint (using default prod `PORT=8091`): `http://localhost:8091/api/v2/fsa/actuator/health`
 
 ### Building the Docker Image Locally (Optional)
 
@@ -141,43 +122,45 @@ If you want to build a Docker image from local source instead of pulling `ellein
 docker build -t elleined/file-server-api:local .
 ```
 
-## Build & Test
-
-Run the full Gradle build (compiles with Error Prone / NullAway and runs all unit & integration tests):
-
-```bash
-# Linux / macOS
-./gradlew build
-
-# Windows
-.\gradlew.bat build
-```
-
-To run only the test suite:
-
-```bash
-./gradlew test
-```
-
-## API Overview
-
-All endpoints are served under the `/api/v2/fsa` context path:
-
-- **Folders**
-  - `POST /api/v2/fsa/folders` — Create a new UUID folder
-  - `DELETE /api/v2/fsa/folders/{folder}` — Delete a folder
-- **Files**
-  - `POST /api/v2/fsa/folders/{folder}/files` — Upload a file (`multipart/form-data`, field `file`)
-  - `GET /api/v2/fsa/folders/{folder}/files/{file}` — Stream/download a file
-  - `GET /api/v2/fsa/folders/{folder}/files/{file}/verify?checksum={checksum}` — Verify file checksum
-  - `DELETE /api/v2/fsa/folders/{folder}/files/{file}` — Delete a file
-- **Actuator**
-  - `GET /api/v2/fsa/actuator/health`
-  - `GET /api/v2/fsa/actuator/info`
-
 ## Access API Endpoints Easily
 
-1. **Swagger UI** (available when `SPRING_OPENAPI_ENABLED=true`):
-   - Dev (`PORT=8099`): [http://localhost:8099/api/v2/fsa/swagger-ui/index.html](http://localhost:8099/api/v2/fsa/swagger-ui/index.html)
-   - Prod (`PORT=8085`, if enabled): [http://localhost:8085/api/v2/fsa/swagger-ui/index.html](http://localhost:8085/api/v2/fsa/swagger-ui/index.html)
-2. **Postman:** [File Server API Collection](https://www.postman.com/voltesiv/workspace/file-server-api/collection/26932885-6a94afb7-fb7c-460c-bb45-6a372f7a763d?action=share&creator=26932885&active-environment=26932885-8ec50e78-6db0-416e-9f27-24a50886824f)
+- **Swagger UI** (available when `SPRING_OPENAPI_ENABLED=true`):
+  - Dev (`PORT=8090`): [http://localhost:8090/api/v2/fsa/swagger-ui/index.html](http://localhost:8090/api/v2/fsa/swagger-ui/index.html)
+
+## Java File Handling & Security Notes
+
+### Folder & Path Operations
+- **`toRealPath(LinkOption.NOFOLLOW_LINKS)`**
+  - Automatically normalizes the path.
+  - Automatically resolves the absolute path.
+  - Prevents following symbolic links.
+  - Verifies whether the file or folder exists and is accessible.
+- **`getFileName()`**
+  - Extracts only the last element of the path string, helping prevent path traversal payloads.
+- **`normalize()`**
+  - Normalizes the path by removing redundant `.` and `..` elements, helping prevent path traversal payloads.
+- **`resolve(path)`**
+  - Automatically inserts the appropriate path separator based on the underlying OS (`/` for Linux/macOS, `\` for Windows).
+
+### Java NIO & File Representations
+- **`Files`**: Utility class for performing operations such as moving, copying, deleting, reading, and writing on `Path` objects.
+- **`Paths`**: Utility class for creating `Path` objects.
+- **`Path`**: Represents a file or directory path.
+- **`File`**: Represents a file (legacy `java.io` API).
+- **`MultipartFile`**: Represents an uploaded file (Spring Boot-specific).
+
+### Apache Tika & MIME Types
+- Used to detect the actual content of a file rather than relying solely on its extension.
+- **`MimeType` (Spring Boot)**: Represents the MIME type or media type of a file.
+- **`MimeTypes` (Apache Tika)**: Maintains a list of valid, known MIME types / media types and retrieves the associated file extension based on a given MIME type.
+
+### Security: Using a UUID as the File Name
+1. Prevents path traversal attacks.
+2. Eliminates file name injection.
+3. Prevents information disclosure.
+4. Prevents enumeration attacks.
+5. Eliminates file system conflicts.
+6. Prevents social engineering attacks.
+7. Eliminates the need for manual validation checks covering items 1 through 6.
+8. Requires less code and is easier to unit test.
+9. Leaves fewer edge cases to handle.
