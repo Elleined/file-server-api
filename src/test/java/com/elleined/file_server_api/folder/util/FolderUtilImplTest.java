@@ -1,66 +1,58 @@
 package com.elleined.file_server_api.folder.util;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.InjectMocks;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 
-@ExtendWith(MockitoExtension.class)
 class FolderUtilImplTest {
 
-    @InjectMocks
-    private FolderUtilImpl folderUtil;
+    @TempDir
+    private Path tempDir;
 
-    @Test
-    void getUploadPath_HappyPath(@TempDir Path tempDir) {
-        ReflectionTestUtils.setField(folderUtil, "uploadPath", tempDir.toString());
-        // Pre defined values
+    @ParameterizedTest(name = "getUploadPath strips surrounding whitespace (prefix=\"{0}\")")
+    @ValueSource(strings = {"", "  ", "\t", " \n "})
+    @DisplayName("getUploadPath: resolves existing directory and strips surrounding whitespace")
+    void getUploadPath_HappyPathAndWhitespaceStripping(String padding) throws IOException {
+        // Arrange
+        String configuredPath = padding + tempDir + padding;
+        FolderUtilImpl folderUtil = new FolderUtilImpl(configuredPath);
 
-        // Expected Value
+        // Act
+        Path actual = folderUtil.getUploadPath();
 
-        // Mock data
+        // Assert
+        assertThat(actual).isEqualTo(tempDir.toRealPath(LinkOption.NOFOLLOW_LINKS));
+    }
 
-        // Set up method
+    @ParameterizedTest(name = "getUploadPath rejects non-existent path: {0}")
+    @ValueSource(strings = {"/not/existing/path", "nonexistent-relative-folder-xyz"})
+    @DisplayName("getUploadPath: throws NoSuchFileException when configured directory does not exist")
+    void getUploadPath_MissingDirectory_ThrowsNoSuchFileException(String missingPath) {
+        // Arrange
+        FolderUtilImpl folderUtil = new FolderUtilImpl(missingPath);
 
-        // Stubbing methods
-
-        // Calling the method
-        Path actual = assertDoesNotThrow(() -> folderUtil.getUploadPath());
-
-        // Behavior Verifications
-
-        // Assertions
-        assertThat(actual).isEqualTo(tempDir);
+        // Act & Assert
+        assertThrowsExactly(NoSuchFileException.class, folderUtil::getUploadPath);
     }
 
     @Test
-    void getUploadPath_ShouldThrowIOException_IfUploadPathDoesNotExist() {
-        ReflectionTestUtils.setField(folderUtil, "uploadPath", "/not/existing/path");
+    @DisplayName("getUploadPath: throws NullPointerException when configured uploadPath is null")
+    void getUploadPath_NullUploadPath_ThrowsNullPointerException() {
+        // Arrange
+        FolderUtilImpl folderUtil = new FolderUtilImpl(null);
 
-        // Pre defined values
-
-        // Expected Value
-
-        // Mock data
-
-        // Set up method
-
-        // Stubbing methods
-
-        // Calling the method
-        assertThrows(IOException.class, () -> folderUtil.getUploadPath());
-
-        // Behavior Verifications
-
-        // Assertions
+        // Act & Assert
+        assertThrows(NullPointerException.class, folderUtil::getUploadPath);
     }
 }

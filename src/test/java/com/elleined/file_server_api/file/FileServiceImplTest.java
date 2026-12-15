@@ -6,32 +6,43 @@ import com.elleined.file_server_api.file.util.FileUtil;
 import com.elleined.file_server_api.folder.FolderService;
 import org.apache.tika.Tika;
 import org.apache.tika.mime.MimeTypeException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class FileServiceImplTest {
@@ -43,229 +54,273 @@ class FileServiceImplTest {
     private FileUtil fileUtil;
 
     @Mock
-    private Tika tika;
-
-    @Mock
     private FileFlattener fileFlattener;
 
-    @InjectMocks
+    @Mock
+    private Tika tika;
+
     private FileServiceImpl fileService;
 
     @TempDir
     private Path tempDir;
 
-    private static Stream<Arguments> save_HappyPath_Payload() {
+    @BeforeEach
+    void setUp() {
+        fileService = new FileServiceImpl(folderService, fileUtil, fileFlattener, tika);
+    }
+
+    private static Stream<Arguments> allowedImageTypes() {
         return Stream.of(
                 Arguments.of("image/png", "png"),
-                Arguments.of("image/jpeg", "jpg"),
-                Arguments.of("image/jpeg", "jpeg")
+                Arguments.of("image/jpeg", "jpg")
         );
     }
 
-    private static Stream<Arguments> getByUUID_HappyPath_Payload() {
+    private static Stream<Arguments> allowedMediaTypes() {
         return Stream.of(
                 Arguments.of("image/png", "png"),
                 Arguments.of("image/jpeg", "jpg"),
-                Arguments.of("image/jpeg", "jpeg"),
                 Arguments.of("application/pdf", "pdf")
         );
     }
 
-
-    @ParameterizedTest
-    @MethodSource("save_HappyPath_Payload")
-    void save_HappyPath_ImagePNG_AndJPG_AndJPEG(String mediaType, String extension) throws IOException, MimeTypeException, NoSuchAlgorithmException {
-        // Pre defined values
-
-        // Expected Value
-        String checksum = "checksum";
-
-        // Mock data
-        MultipartFile file = mock(MultipartFile.class);
-
+    @ParameterizedTest(name = "save flattens {0} image and returns FileDTO with .{1}")
+    @MethodSource("allowedImageTypes")
+    @DisplayName("save: stores allowed image types via FileFlattener and returns FileDTO")
+    void save_HappyPath_AllowedImages(String mediaTypeValue, String extension)
+            throws IOException, MimeTypeException, NoSuchAlgorithmException, FileServerAPIException {
+        // Arrange
         UUID folder = UUID.randomUUID();
-        String fileName = UUID.randomUUID() + "." + extension;
+        MediaType expectedMediaType = MediaType.parseMediaType(mediaTypeValue);
+        MockMultipartFile file = new MockMultipartFile("file", "photo." + extension, mediaTypeValue, new byte[]{1, 2, 3});
+        Path folderPath = Files.createDirectory(tempDir.resolve(folder.toString()));
+        String expectedChecksum = "expected-checksum";
 
-        Path folderPath = tempDir.resolve(folder.toString());
-        Path filePath = folderPath.resolve(fileName);
+        when(tika.detect(any(InputStream.class))).thenReturn(mediaTypeValue);
+        when(fileUtil.getFileExtension(expectedMediaType)).thenReturn(extension);
+        when(fileUtil.getFileName(any(UUID.class), eq(extension)))
+                .thenAnswer(invocation -> invocation.getArgument(0, UUID.class) + "." + extension);
+        when(folderService.getByName(folder)).thenReturn(folderPath);
+        when(fileUtil.resolve(eq(folderPath), any(String.class)))
+                .thenAnswer(invocation -> folderPath.resolve(invocation.getArgument(1, String.class)));
+        doAnswer(invocation -> {
+            Files.createFile(invocation.getArgument(0, Path.class));
+            return null;
+        }).when(fileFlattener).flattenImage(any(Path.class), eq(file), eq(extension));
+        when(fileUtil.checksum(any(Path.class))).thenReturn(expectedChecksum);
 
-        // Set up method
-        when(file.getInputStream()).thenReturn(new ByteArrayInputStream(new byte[0]));
+        // Act
+        FileDTO result = fileService.save(folder, file);
 
-        // Stubbing methods
-        when(tika.detect(any(InputStream.class))).thenReturn(mediaType);
-        when(fileUtil.getFileExtension(any(MediaType.class))).thenReturn(extension);
-        when(fileUtil.getFileName(any(UUID.class), anyString())).thenReturn(fileName);
-        when(folderService.getByName(any(UUID.class))).thenReturn(folderPath);
-        when(fileUtil.resolve(any(Path.class), anyString())).thenReturn(filePath);
-        doAnswer(answer -> {
-            Files.createDirectory(folderPath);
-            Files.createFile(filePath);
-            return answer;
-        }).when(fileFlattener).flattenImage(any(Path.class), any(MultipartFile.class), anyString());
-        when(fileUtil.checksum(any(Path.class))).thenReturn(checksum);
+        // Assert
+        assertThat(result).isNotNull();
+        assertThat(result.uploadedAt()).isNotNull();
+        assertThat(result.folder()).isEqualTo(folder);
+        assertThat(result.fileId()).isNotNull();
+        assertThat(result.extension()).isEqualTo(extension);
+        assertThat(result.mediaType()).isEqualTo(mediaTypeValue);
+        assertThat(result.checksum()).isEqualTo(expectedChecksum);
+        assertThat(result.getFileName()).isEqualTo(result.fileId() + "." + extension);
 
-        // Calling the method
-        FileDTO fileDTO = assertDoesNotThrow(() -> fileService.save(folder, file));
-
-        // Behavior Verifications
-        verify(tika).detect(any(InputStream.class));
-        verify(fileUtil).getFileExtension(any(MediaType.class));
-        verify(fileUtil).getFileName(any(UUID.class), anyString());
-        verify(folderService).getByName(any(UUID.class));
-        verify(fileUtil).resolve(any(Path.class), anyString());
-        verify(fileFlattener).flattenImage(any(Path.class), any(MultipartFile.class), anyString());
-        verify(fileUtil).checksum(any(Path.class));
-        verifyNoMoreInteractions(fileFlattener);
-
-        // Assertions
-        assertThat(fileDTO).isNotNull();
-
-        assertThat(fileDTO.uploadedAt()).isNotNull();
-
-        assertThat(fileDTO.folder()).isNotNull().isEqualTo(folder);
-
-        assertThat(fileDTO.fileId()).isNotNull();
-
-        assertThat(fileDTO.extension()).isNotNull().isEqualTo(extension);
-
-        assertThat(fileDTO.mediaType()).isNotNull().isEqualTo(mediaType);
-
-        assertThat(fileDTO.checksum()).isNotNull().isEqualTo(checksum);
-
-        assertThat(fileDTO.getFileName()).isNotNull();
+        Path expectedFilePath = folderPath.resolve(result.getFileName());
+        assertThat(expectedFilePath).exists();
+        verify(fileFlattener).flattenImage(expectedFilePath, file, extension);
+        verify(fileUtil).checksum(expectedFilePath);
     }
 
     @Test
-    void save_HappyPath_PDF() throws IOException, MimeTypeException, NoSuchAlgorithmException {
-
-        // Pre defined values
-
-        // Expected Value
-        String checksum = "checksum";
-
-        // Mock data
-        String extension = "pdf";
-        String mediaType = "application/pdf";
+    @DisplayName("save: copies PDF bytes directly to disk without invoking FileFlattener")
+    void save_HappyPath_PDF() throws IOException, MimeTypeException, NoSuchAlgorithmException, FileServerAPIException {
+        // Arrange
         UUID folder = UUID.randomUUID();
-        String fileName = UUID.randomUUID() + "." + extension;
+        byte[] pdfContent = "%PDF-1.4 test content".getBytes(StandardCharsets.UTF_8);
+        MockMultipartFile file = new MockMultipartFile("file", "doc.pdf", MediaType.APPLICATION_PDF_VALUE, pdfContent);
+        Path folderPath = Files.createDirectory(tempDir.resolve(folder.toString()));
+        String expectedChecksum = "pdf-checksum";
 
-        Path folderPath = tempDir.resolve(folder.toString()).normalize();
-        Files.createDirectory(folderPath);
+        when(tika.detect(any(InputStream.class))).thenReturn(MediaType.APPLICATION_PDF_VALUE);
+        when(fileUtil.getFileExtension(MediaType.APPLICATION_PDF)).thenReturn("pdf");
+        when(fileUtil.getFileName(any(UUID.class), eq("pdf")))
+                .thenAnswer(invocation -> invocation.getArgument(0, UUID.class) + ".pdf");
+        when(folderService.getByName(folder)).thenReturn(folderPath);
+        when(fileUtil.resolve(eq(folderPath), any(String.class)))
+                .thenAnswer(invocation -> folderPath.resolve(invocation.getArgument(1, String.class)));
+        when(fileUtil.checksum(any(Path.class))).thenReturn(expectedChecksum);
 
-        Path filePath = folderPath.resolve(fileName).normalize();
-        MultipartFile file = mock(MultipartFile.class);
+        // Act
+        FileDTO result = fileService.save(folder, file);
 
-        // Set up method
-        when(file.getInputStream()).thenReturn(new ByteArrayInputStream(new byte[0]));
+        // Assert
+        assertThat(result).isNotNull();
+        assertThat(result.folder()).isEqualTo(folder);
+        assertThat(result.extension()).isEqualTo("pdf");
+        assertThat(result.mediaType()).isEqualTo(MediaType.APPLICATION_PDF_VALUE);
+        assertThat(result.checksum()).isEqualTo(expectedChecksum);
 
-        // Stubbing methods
-        when(tika.detect(any(InputStream.class))).thenReturn(mediaType);
-        when(fileUtil.getFileExtension(any(MediaType.class))).thenReturn(extension);
-        when(fileUtil.getFileName(any(UUID.class), anyString())).thenReturn(fileName);
-        when(folderService.getByName(any(UUID.class))).thenReturn(folderPath);
-        when(fileUtil.resolve(any(Path.class), anyString())).thenReturn(filePath);
-        when(fileUtil.checksum(any(Path.class))).thenReturn(checksum);
+        Path savedFile = folderPath.resolve(result.getFileName());
+        assertThat(savedFile).exists().hasBinaryContent(pdfContent);
+        verifyNoInteractions(fileFlattener);
+        verify(fileUtil).checksum(savedFile);
+    }
 
-        // Calling the method
-        FileDTO fileDTO = assertDoesNotThrow(() -> fileService.save(folder, file));
+    @ParameterizedTest(name = "save rejects disallowed media type: {0}")
+    @ValueSource(strings = {"application/xml", "text/plain", "application/zip", "image/gif", "application/octet-stream"})
+    @DisplayName("save: throws FileServerAPIException when detected media type is not PNG, JPEG, or PDF")
+    void save_DisallowedMediaType_ThrowsFileServerAPIException(String disallowedType) throws IOException {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        MockMultipartFile file = new MockMultipartFile("file", "bad.bin", disallowedType, new byte[]{1, 2, 3});
+        when(tika.detect(any(InputStream.class))).thenReturn(disallowedType);
 
-        // Behavior Verifications
-        verify(tika).detect(any(InputStream.class));
-        verify(fileUtil).getFileExtension(any(MediaType.class));
-        verify(fileUtil).getFileName(any(UUID.class), anyString());
-        verify(folderService).getByName(any(UUID.class));
-        verify(fileUtil).resolve(any(Path.class), anyString());
-        verify(fileUtil).checksum(any(Path.class));
-
-        // Assertions
-        assertThat(fileDTO).isNotNull();
-
-        assertThat(fileDTO.uploadedAt()).isNotNull();
-
-        assertThat(fileDTO.folder()).isNotNull().isEqualTo(folder);
-
-        assertThat(fileDTO.fileId()).isNotNull();
-
-        assertThat(fileDTO.extension()).isNotNull().isEqualTo(extension);
-
-        assertThat(fileDTO.mediaType()).isNotNull().isEqualTo(mediaType);
-
-        assertThat(fileDTO.checksum()).isNotNull().isEqualTo(checksum);
-
-        assertThat(fileDTO.getFileName()).isNotNull();
+        // Act & Assert
+        FileServerAPIException exception = assertThrowsExactly(
+                FileServerAPIException.class,
+                () -> fileService.save(folder, file)
+        );
+        assertThat(exception.getMessage()).contains("only the following mime types are allowed");
+        verifyNoInteractions(fileUtil, folderService, fileFlattener);
     }
 
     @Test
-    void save_ShouldThrowFileServerAPIException_IfMediaTypeIsNotPNG_JPEG_OrPDF() throws IOException {
-        // Pre defined values
-
-        // Expected Value
-
-        // Mock data
+    @DisplayName("save: propagates IOException when reading uploaded file InputStream fails")
+    void save_InputStreamFailure_PropagatesIOException() throws IOException {
+        // Arrange
         UUID folder = UUID.randomUUID();
         MultipartFile file = mock(MultipartFile.class);
+        when(file.getInputStream()).thenThrow(new IOException("stream error"));
 
-        // Set up method
-        when(file.getInputStream()).thenReturn(new ByteArrayInputStream(new byte[0]));
-
-        // Stubbing methods
-        when(tika.detect(any(InputStream.class))).thenReturn(MediaType.APPLICATION_XML.toString());
-
-        // Calling the method
-        assertThrowsExactly(FileServerAPIException.class, () -> fileService.save(folder, file));
-
-        // Behavior Verifications
-        verify(tika).detect(any(InputStream.class));
-        verifyNoInteractions(fileUtil, folderService);
-
-        // Assertions
+        // Act & Assert
+        assertThrowsExactly(IOException.class, () -> fileService.save(folder, file));
+        verifyNoInteractions(tika, fileUtil, folderService, fileFlattener);
     }
 
-    @ParameterizedTest
-    @MethodSource("getByUUID_HappyPath_Payload")
-    void getByUUID_HappyPath(String mediaType, String extension) throws IOException, MimeTypeException {
-        // Pre defined values
-
-        // Expected Value
-
-        // Mock data
+    @Test
+    @DisplayName("save: propagates NoSuchFileException when target folder does not exist")
+    void save_MissingFolder_PropagatesNoSuchFileException() throws IOException, MimeTypeException, NoSuchAlgorithmException {
+        // Arrange
         UUID folder = UUID.randomUUID();
-        UUID file = UUID.randomUUID();
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2});
 
-        Path folderPath = tempDir.resolve(folder.toString());
+        when(tika.detect(any(InputStream.class))).thenReturn(MediaType.IMAGE_PNG_VALUE);
+        when(fileUtil.getFileExtension(MediaType.IMAGE_PNG)).thenReturn("png");
+        when(fileUtil.getFileName(any(UUID.class), eq("png")))
+                .thenAnswer(invocation -> invocation.getArgument(0, UUID.class) + ".png");
+        when(folderService.getByName(folder)).thenThrow(new NoSuchFileException(folder.toString()));
 
-        String expectedFileName = file + "." + extension;
-        Path expectedFilePath = folderPath.resolve(expectedFileName);
+        // Act & Assert
+        assertThrowsExactly(NoSuchFileException.class, () -> fileService.save(folder, file));
+        verifyNoInteractions(fileFlattener);
+        verify(fileUtil, never()).checksum(any(Path.class));
+    }
 
-        // Set up method
-        Files.createDirectory(folderPath);
-        Files.createDirectory(expectedFilePath);
+    @Test
+    @DisplayName("save: throws NullPointerException when MultipartFile is null")
+    void save_NullFile_ThrowsNullPointerException() {
+        // Arrange
+        UUID folder = UUID.randomUUID();
 
-        // Stubbing methods
-        when(folderService.getByName(any(UUID.class))).thenReturn(folderPath);
-        when(tika.detect(any(Path.class))).thenReturn(mediaType);
-        when(fileUtil.getFileExtension(any(MediaType.class))).thenReturn(extension);
+        // Act & Assert
+        assertThrows(NullPointerException.class, () -> fileService.save(folder, null));
+        verifyNoInteractions(tika, fileUtil, folderService, fileFlattener);
+    }
 
-        // Calling the method
-        FileEntity fileEntity = assertDoesNotThrow(() -> fileService.getByUUID(folder, file).orElseThrow());
+    @ParameterizedTest(name = "getByUUID finds {0} file with extension {1}")
+    @MethodSource("allowedMediaTypes")
+    @DisplayName("getByUUID: returns matching FileEntity when file exists in folder")
+    void getByUUID_HappyPath(String mediaTypeValue, String extension) throws IOException, MimeTypeException {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        String expectedFileName = fileId + "." + extension;
+        Path folderPath = Files.createDirectory(tempDir.resolve(folder.toString()));
+        Files.createFile(folderPath.resolve(UUID.randomUUID() + ".txt"));
+        Path expectedFilePath = Files.createFile(folderPath.resolve(expectedFileName));
 
-        // Behavior Verifications
-        verify(folderService).getByName(any(UUID.class));
-        verify(tika).detect(any(Path.class));
-        verify(fileUtil).getFileExtension(any(MediaType.class));
+        when(folderService.getByName(folder)).thenReturn(folderPath);
+        when(tika.detect(expectedFilePath)).thenReturn(mediaTypeValue);
+        when(fileUtil.getFileExtension(MediaType.parseMediaType(mediaTypeValue))).thenReturn(extension);
 
-        // Assertions
-        assertThat(fileEntity).isNotNull();
+        // Act
+        Optional<FileEntity> result = fileService.getByUUID(folder, fileId);
 
-        assertThat(fileEntity.filePath()).isNotNull().isEqualTo(expectedFilePath);
+        // Assert
+        assertThat(result).isPresent();
+        FileEntity entity = result.get();
+        assertThat(entity.filePath()).isEqualTo(expectedFilePath);
+        assertThat(entity.fileId()).isEqualTo(fileId);
+        assertThat(entity.mediaType()).isEqualTo(mediaTypeValue);
+        assertThat(entity.extension()).isEqualTo(extension);
+        assertThat(entity.getFileName()).isEqualTo(expectedFileName);
+    }
 
-        assertThat(fileEntity.fileId()).isNotNull().isEqualTo(file);
+    @Test
+    @DisplayName("getByUUID: returns empty Optional when folder is empty")
+    void getByUUID_EmptyFolder_ReturnsEmpty() throws IOException, MimeTypeException {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        Path folderPath = Files.createDirectory(tempDir.resolve(folder.toString()));
+        when(folderService.getByName(folder)).thenReturn(folderPath);
 
-        assertThat(fileEntity.mediaType()).isNotNull().isEqualTo(mediaType);
+        // Act
+        Optional<FileEntity> result = fileService.getByUUID(folder, fileId);
 
-        assertThat(fileEntity.extension()).isNotNull().isEqualTo(extension);
+        // Assert
+        assertThat(result).isEmpty();
+        verifyNoInteractions(tika, fileUtil);
+    }
 
-        assertThat(fileEntity.getFileName()).isNotNull().isEqualTo(expectedFileName);
+    @Test
+    @DisplayName("getByUUID: returns empty Optional when folder only has files with other UUIDs")
+    void getByUUID_DifferentFilesPresent_ReturnsEmpty() throws IOException, MimeTypeException {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID requestedFileId = UUID.randomUUID();
+        Path folderPath = Files.createDirectory(tempDir.resolve(folder.toString()));
+        Files.createFile(folderPath.resolve(UUID.randomUUID() + ".png"));
+        when(folderService.getByName(folder)).thenReturn(folderPath);
+
+        // Act
+        Optional<FileEntity> result = fileService.getByUUID(folder, requestedFileId);
+
+        // Assert
+        assertThat(result).isEmpty();
+        verifyNoInteractions(tika, fileUtil);
+    }
+
+    @Test
+    @DisplayName("getByUUID: propagates NoSuchFileException when folder does not exist")
+    void getByUUID_MissingFolder_PropagatesNoSuchFileException() throws IOException {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        when(folderService.getByName(folder)).thenThrow(new NoSuchFileException(folder.toString()));
+
+        // Act & Assert
+        assertThrowsExactly(NoSuchFileException.class, () -> fileService.getByUUID(folder, fileId));
+        verifyNoInteractions(tika, fileUtil);
+    }
+
+    @Test
+    @DisplayName("delete: removes existing file from disk")
+    void delete_HappyPath() throws IOException {
+        // Arrange
+        Path filePath = Files.createFile(tempDir.resolve(UUID.randomUUID() + ".png"));
+
+        // Act
+        fileService.delete(filePath);
+
+        // Assert
+        assertThat(filePath).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("delete: throws NoSuchFileException when file does not exist")
+    void delete_MissingFile_ThrowsNoSuchFileException() {
+        // Arrange
+        Path missingPath = tempDir.resolve(UUID.randomUUID() + ".png");
+
+        // Act & Assert
+        assertThrowsExactly(NoSuchFileException.class, () -> fileService.delete(missingPath));
     }
 }
