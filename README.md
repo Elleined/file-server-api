@@ -1,11 +1,11 @@
 # file-server-api
 
-A RESTful File Server API built with Java 25 and Spring Boot 3.5. It manages UUID-scoped folders and file uploads/downloads with Apache Tika media-type detection, checksum verification, streaming responses, and virtual threads.
+A RESTful File Server API built with Java 25 and Spring Boot 4.2. It manages UUID-scoped folders and file uploads/downloads with Apache Tika media-type detection, checksum verification, streaming responses, and virtual threads.
 
 ## Tech Stack
 
 - **Language / Runtime:** Java 25 (Eclipse Temurin)
-- **Framework:** Spring Boot 3.5.16 (Web, Validation, Actuator)
+- **Framework:** Spring Boot 4.2.0 (WebMVC, Validation, Actuator)
 - **Build Tool:** Gradle 9.9.4 (via Gradle Wrapper)
 - **File Detection:** Apache Tika 3.4.0
 - **API Docs:** Springdoc OpenAPI / Swagger UI

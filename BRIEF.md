@@ -2,7 +2,7 @@
 
 ## Overview
 
-`file-server-api` is a lightweight, stateless RESTful file storage microservice built with Java 25 and Spring Boot 3.5.16. It provides UUID-scoped folder management, content-verified file uploads, streaming downloads, and SHA-256 checksum verification backed directly by the local filesystem—with no database required.
+`file-server-api` is a lightweight, stateless RESTful file storage microservice built with Java 25 and Spring Boot 4.2.0. It provides UUID-scoped folder management, content-verified file uploads, streaming downloads, and SHA-256 checksum verification backed directly by the local filesystem—with no database required.
 
 ## Goals & Capabilities
 
@@ -38,7 +38,7 @@ Base servlet context path: `/api/v2/fsa`
 ## Tech Stack
 
 - **Runtime:** Java 25 (Eclipse Temurin)
-- **Framework:** Spring Boot 3.5.16 (`web`, `validation`, `actuator`)
-- **Build & Analysis:** Gradle 9.9.4 (wrapper), Error Prone 4.4.0, NullAway 0.14.4, JSpecify 1.0.1
-- **Media Detection & Docs:** Apache Tika 3.4.0, Springdoc OpenAPI 2.10.1
+- **Framework:** Spring Boot 4.2.0 (`webmvc`, `validation`, `actuator`)
+- **Build & Analysis:** Gradle 9.9.4 (wrapper), Error Prone 4.4.0, NullAway 0.14.4, JSpecify 1.0.1 (transitive via `spring-core`)
+- **Media Detection & Docs:** Apache Tika 3.4.0, Springdoc OpenAPI 3.3.0
 - **Testing:** JUnit 5, Spring Boot Test (`MockMvc`, `@SpringBootTest`), AssertJ

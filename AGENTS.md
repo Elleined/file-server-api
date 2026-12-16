@@ -4,7 +4,7 @@ Guidance for coding agents working in `file-server-api`.
 
 ## Project Context
 
-`file-server-api` is a Java 25 / Spring Boot 3.5.16 REST service for UUID-scoped folder and file storage on disk (no database). See [BRIEF.md](BRIEF.md) for the product summary and [README.md](README.md) for setup and deployment details.
+`file-server-api` is a Java 25 / Spring Boot 4.2.0 REST service for UUID-scoped folder and file storage on disk (no database). See [BRIEF.md](BRIEF.md) for the product summary and [README.md](README.md) for setup and deployment details.
 
 ## Build, Test & Verification
 
@@ -18,7 +18,7 @@ Always use the Gradle wrapper and verify changes compile cleanly with Error Pron
 
 - `build.gradle` enforces **Error Prone** and **NullAway** (`CheckSeverity.ERROR`) on `com.elleined` main sources (`src/main/java`).
 - NullAway is disabled for `*Test*` compile tasks (`src/test/java`).
-- `org.jspecify:jspecify` is on the implementation classpath if explicit nullability annotations are needed.
+- `org.jspecify:jspecify` is available transitively via `spring-core` (Spring Framework 7 is JSpecify-annotated) if explicit nullability annotations are needed; there is no explicit dependency in `build.gradle`.
 
 ## Architecture & Package Layout
 

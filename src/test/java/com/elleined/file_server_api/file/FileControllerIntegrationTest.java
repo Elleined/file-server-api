@@ -1,14 +1,14 @@
 package com.elleined.file_server_api.file;
 
 import com.elleined.file_server_api.folder.FolderService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -38,7 +38,7 @@ class FileControllerIntegrationTest {
     private FolderService folderService;
 
     @Autowired
-    private ObjectMapper objectMapper;
+    private JsonMapper jsonMapper;
 
     @Value("${UPLOAD_PATH}")
     private String uploadPath;
@@ -86,7 +86,7 @@ class FileControllerIntegrationTest {
                 .andReturn()
         );
         // API Response of saving the file
-        FileDTO fileDTO = objectMapper.readValue(mvcResult.getResponse().getContentAsString(), FileDTO.class);
+        FileDTO fileDTO = jsonMapper.readValue(mvcResult.getResponse().getContentAsString(), FileDTO.class);
 
         // Checks if uploaded file really exists
         Path filePath = folderPath.resolve(fileDTO.getFileName());
