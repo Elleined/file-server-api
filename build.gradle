@@ -28,7 +28,7 @@ dependencies {
     implementation 'org.apache.tika:tika-core:3.4.0'
 
     errorprone "com.uber.nullaway:nullaway:0.14.4"
-    errorprone "com.google.errorprone:error_prone_core:2.53.0"
+    errorprone "com.google.errorprone:error_prone_core:2.54.0"
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
