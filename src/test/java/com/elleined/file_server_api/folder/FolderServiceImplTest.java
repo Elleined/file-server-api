@@ -53,7 +53,7 @@ class FolderServiceImplTest {
         // Assert
         assertThat(folder).isNotNull();
         assertThat(createdPath).exists().isDirectory();
-        assertThat(createdPath.getFileName().toString()).hasToString(folder.toString());
+        assertThat(createdPath.getFileName().toString()).isEqualTo(folder.toString());
         verify(folderUtil, times(2)).getUploadPath();
     }
 

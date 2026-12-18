@@ -182,7 +182,7 @@ class FileUtilImplTest {
 
         // Assert
         assertThat(resolved).isEqualTo(tempDir.resolve("file.png").normalize());
-        assertThat(resolved.getParent()).hasParentRaw(tempDir);
+        assertThat(resolved.getParent()).isEqualTo(tempDir);
     }
 
     @Test
