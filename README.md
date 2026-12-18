@@ -175,3 +175,12 @@ Because [src/main/resources/application.properties](src/main/resources/applicati
 7. Eliminates the need for manual validation checks covering items 1 through 6.
 8. Requires less code and is easier to unit test.
 9. Leaves fewer edge cases to handle.
+
+---
+
+## Code Quality
+
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/quality_gate?project=Elleined_file-server-api)](https://sonarcloud.io/summary/overall?id=Elleined_file-server-api)
+[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=Elleined_file-server-api&metric=security_rating)](https://sonarcloud.io/summary/overall?id=Elleined_file-server-api)
+[![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=Elleined_file-server-api&metric=reliability_rating)](https://sonarcloud.io/summary/overall?id=Elleined_file-server-api)
+[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=Elleined_file-server-api&metric=sqale_rating)](https://sonarcloud.io/summary/overall?id=Elleined_file-server-api)
