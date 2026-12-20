@@ -3,12 +3,13 @@ package com.elleined.file_server_api.file;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.springframework.http.MediaType;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.UUID;
 
 public record FileDTO(
-        @JsonProperty("uploaded_at") LocalDateTime uploadedAt,
+        @JsonProperty("uploaded_at") Instant uploadedAt,
         @JsonProperty("folder") UUID folder,
         @JsonProperty("file_id") UUID fileId,
         @JsonProperty("extension") String extension,
@@ -22,7 +23,7 @@ public record FileDTO(
                    MediaType mediaType,
                    String checksum) {
 
-        this(LocalDateTime.now(ZoneId.systemDefault()), folder, fileId, extension, mediaType.toString(), checksum);
+        this(Instant.now(), folder, fileId, extension, mediaType.toString(), checksum);
     }
 
     @JsonProperty("file_name")

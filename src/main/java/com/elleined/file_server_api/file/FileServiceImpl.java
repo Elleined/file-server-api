@@ -1,7 +1,6 @@
 package com.elleined.file_server_api.file;
 
 import com.elleined.file_server_api.exception.FileServerAPIException;
-import com.elleined.file_server_api.file.flattener.FileFlattener;
 import com.elleined.file_server_api.file.util.FileUtil;
 import com.elleined.file_server_api.folder.FolderService;
 import org.apache.tika.Tika;
@@ -19,67 +18,59 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.NoSuchAlgorithmException;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+
+import static com.elleined.file_server_api.file.util.FileUtil.ALLOWED_MIME_TYPES;
 
 @Service
 @Validated
 public class FileServiceImpl implements FileService {
-    private final FolderService folderService;
-
-    private final FileUtil fileUtil;
-    private final FileFlattener fileFlattener;
-    private final Tika tika;
-
     private static final Logger log = LoggerFactory.getLogger(FileServiceImpl.class);
 
-    private static final List<MediaType> allowedMimeTypes = List.of(
-            MediaType.IMAGE_PNG,
-            MediaType.IMAGE_JPEG,
-            MediaType.APPLICATION_PDF
-    );
+    private final FolderService folderService;
+    private final FileUtil fileUtil;
+    private final Tika tika;
 
-    public FileServiceImpl(FolderService folderService, FileUtil fileUtil, FileFlattener fileFlattener, Tika tika) {
+
+
+    public FileServiceImpl(FolderService folderService, FileUtil fileUtil, Tika tika) {
         this.folderService = folderService;
         this.fileUtil = fileUtil;
-        this.fileFlattener = fileFlattener;
         this.tika = tika;
     }
 
     @Override
-    public FileDTO save(UUID folder,
-                        MultipartFile file) throws NoSuchAlgorithmException, IOException, MimeTypeException, FileServerAPIException {
+    public Optional<FileDTO> save(UUID folder,
+                                  MultipartFile file) throws NoSuchAlgorithmException, IOException, MimeTypeException, FileServerAPIException {
 
         MediaType realMediaType = MediaType.parseMediaType(tika.detect(file.getInputStream()));
-        if (!allowedMimeTypes.contains(realMediaType))
-            throw new FileServerAPIException("File upload failed! only the following mime types are allowed: " + allowedMimeTypes);
+        if (!ALLOWED_MIME_TYPES.contains(realMediaType))
+            throw new FileServerAPIException("File upload failed! only the following mime types are allowed: " + ALLOWED_MIME_TYPES);
 
         UUID fileId = UUID.randomUUID();
 
         String realExtension = fileUtil.getFileExtension(realMediaType);
         String fileName = fileId + "." + realExtension;
 
-        Path folderPath = folderService.getByName(folder);
+        Path folderPath = folderService.getByName(folder).orElseThrow();
         Path filePath = folderPath.resolve(fileName).normalize();
 
-        if (realMediaType.toString().startsWith("image"))
-            fileFlattener.flattenImage(filePath, file, realExtension);
-        else if (realMediaType.equals(MediaType.APPLICATION_PDF)) {
-            Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
-        }
-
+        Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
         log.info("File saved successfully: {}", fileName);
-        return new FileDTO(folder, fileId, realExtension, realMediaType, fileUtil.checksum(filePath));
+
+        FileDTO fileDTO = new FileDTO(folder, fileId, realExtension, realMediaType, fileUtil.checksum(filePath));
+        return Optional.of(fileDTO);
     }
 
     @Override
     public Optional<FileEntity> getByUUID(UUID folder,
                                           UUID file) throws IOException, MimeTypeException {
 
-        Path folderPath = folderService.getByName(folder);
-        try (DirectoryStream<Path> stream = Files.newDirectoryStream(folderPath)) {
-            for (Path filePath : stream) {
+        Path folderPath = folderService.getByName(folder).orElseThrow();
+
+        try (DirectoryStream<Path> filePaths = Files.newDirectoryStream(folderPath)) {
+            for (Path filePath : filePaths) {
                 if (filePath.getFileName().toString().startsWith(file.toString())) {
                     MediaType mediaType = MediaType.parseMediaType(tika.detect(filePath));
                     String extension = fileUtil.getFileExtension(mediaType);
@@ -91,8 +82,9 @@ public class FileServiceImpl implements FileService {
     }
 
     @Override
-    public void delete(Path path) throws IOException {
-        Files.delete(path);
+    public void delete(Path file) throws IOException {
+        Files.delete(file);
+        log.info("File deleted successfully {}", file);
     }
 
 }

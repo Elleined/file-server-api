@@ -1,7 +1,6 @@
 package com.elleined.file_server_api.file;
 
 import com.elleined.file_server_api.exception.FileServerAPIException;
-import com.elleined.file_server_api.file.flattener.FileFlattener;
 import com.elleined.file_server_api.file.util.FileUtil;
 import com.elleined.file_server_api.folder.FolderService;
 import org.apache.tika.Tika;
@@ -45,9 +44,6 @@ class FileServiceImplTest {
     @Mock
     private Tika tika;
 
-    @Mock
-    private FileFlattener fileFlattener;
-
     @InjectMocks
     private FileServiceImpl fileService;
 
@@ -84,10 +80,8 @@ class FileServiceImplTest {
         MultipartFile file = mock(MultipartFile.class);
 
         UUID folder = UUID.randomUUID();
-        String fileName = UUID.randomUUID() + "." + extension;
 
         Path folderPath = tempDir.resolve(folder.toString());
-        Path filePath = folderPath.resolve(fileName);
 
         // Set up method
         when(file.getInputStream()).thenReturn(new ByteArrayInputStream(new byte[0]));
@@ -96,11 +90,6 @@ class FileServiceImplTest {
         when(tika.detect(any(InputStream.class))).thenReturn(mediaType);
         when(fileUtil.getFileExtension(any(MediaType.class))).thenReturn(extension);
         when(folderService.getByName(any(UUID.class))).thenReturn(folderPath);
-        doAnswer(answer -> {
-            Files.createDirectory(folderPath);
-            Files.createFile(filePath);
-            return answer;
-        }).when(fileFlattener).flattenImage(any(Path.class), any(MultipartFile.class), anyString());
         when(fileUtil.checksum(any(Path.class))).thenReturn(checksum);
 
         // Calling the method
@@ -110,9 +99,7 @@ class FileServiceImplTest {
         verify(tika).detect(any(InputStream.class));
         verify(fileUtil).getFileExtension(any(MediaType.class));
         verify(folderService).getByName(any(UUID.class));
-        verify(fileFlattener).flattenImage(any(Path.class), any(MultipartFile.class), anyString());
         verify(fileUtil).checksum(any(Path.class));
-        verifyNoMoreInteractions(fileFlattener);
 
         // Assertions
         assertThat(fileDTO).isNotNull();

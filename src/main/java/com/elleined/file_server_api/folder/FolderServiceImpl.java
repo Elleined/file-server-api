@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -23,7 +24,7 @@ public class FolderServiceImpl implements FolderService {
     }
 
     @Override
-    public UUID save() throws IOException {
+    public Optional<UUID> save() throws IOException {
         UUID folderName = UUID.randomUUID();
         Path folderPath = folderUtil.getUploadPath()
                 .resolve(folderName.toString())
@@ -31,14 +32,14 @@ public class FolderServiceImpl implements FolderService {
 
         Files.createDirectory(folderPath);
         log.info("Folder created successfully {}", folderName);
-        return folderName;
+        return Optional.of(folderName);
     }
 
     @Override
-    public Path getByName(UUID folder) throws IOException {
-        return folderUtil.getUploadPath()
+    public Optional<Path> getByName(UUID folder) throws IOException {
+        return Optional.of(folderUtil.getUploadPath()
                 .resolve(folder.toString())
-                .toRealPath(LinkOption.NOFOLLOW_LINKS);
+                .toRealPath(LinkOption.NOFOLLOW_LINKS));
     }
 
     @Override

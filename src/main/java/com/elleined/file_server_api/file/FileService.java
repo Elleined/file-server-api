@@ -12,11 +12,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface FileService {
-    FileDTO save(@NotNull UUID folder,
-                 @NotNull MultipartFile file) throws NoSuchAlgorithmException, IOException, MimeTypeException, FileServerAPIException;
+    Optional<FileDTO> save(@NotNull UUID folder,
+                           @NotNull MultipartFile file) throws NoSuchAlgorithmException, IOException, MimeTypeException, FileServerAPIException;
 
     Optional<FileEntity> getByUUID(@NotNull UUID folder,
                                    @NotNull UUID file) throws IOException, FileServerAPIException, MimeTypeException;
 
-    void delete(@NotNull Path path) throws IOException;
+    void delete(@NotNull Path file) throws IOException;
 }

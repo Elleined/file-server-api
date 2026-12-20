@@ -22,9 +22,11 @@ public record FileEntity(
     }
 
     public String getContentDisposition() {
-        return mediaType.startsWith("image")
+        String contentDisposition = mediaType.startsWith("image")
                 ? "inline"
                 : "attachment";
+
+        return contentDisposition + "; filename=\"" + this.getFileName() + "\"";
     }
 
     public String getFileName() {

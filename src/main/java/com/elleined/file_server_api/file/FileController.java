@@ -29,18 +29,18 @@ public class FileController {
     public FileDTO save(@PathVariable("folder") UUID folder,
                         @RequestPart("file") MultipartFile file) throws IOException, NoSuchAlgorithmException, FileServerAPIException, MimeTypeException {
 
-        return fileService.save(folder, file);
+        return fileService.save(folder, file).orElseThrow();
     }
 
     @GetMapping("/{file}")
     public ResponseEntity<StreamingResponseBody> getByUUID(@PathVariable("folder") UUID folder,
                                                            @PathVariable("file") UUID file) throws IOException, FileServerAPIException, MimeTypeException {
 
-        FileEntity fileEntity = fileService.getByUUID(folder, file).orElseThrow();
-        StreamingResponseBody response = fileUtil.stream(fileEntity.filePath());
+        FileEntity fetchedFile = fileService.getByUUID(folder, file).orElseThrow();
+        StreamingResponseBody response = fileUtil.stream(fetchedFile.filePath());
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, fileEntity.getContentDisposition() + "; filename=\"" + fileEntity.getFileName() + "\"")
-                .contentType(MediaType.parseMediaType(fileEntity.mediaType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, fetchedFile.getContentDisposition())
+                .contentType(MediaType.parseMediaType(fetchedFile.mediaType()))
                 .body(response);
     }
 
@@ -50,9 +50,9 @@ public class FileController {
                                      @RequestParam("checksum") String checksum) throws IOException, NoSuchAlgorithmException, FileServerAPIException, MimeTypeException {
 
         FileEntity fetchedFile = fileService.getByUUID(folder, file).orElseThrow();
-        String filePathChecksum = fileUtil.checksum(fetchedFile.filePath());
+        String fetchedFileChecksum = fileUtil.checksum(fetchedFile.filePath());
 
-        return filePathChecksum.equals(checksum);
+        return fetchedFileChecksum.equals(checksum);
     }
 
     @DeleteMapping("/{file}")
