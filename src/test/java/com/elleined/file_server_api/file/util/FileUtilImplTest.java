@@ -19,30 +19,6 @@ class FileUtilImplTest {
 
     @InjectMocks
     private FileUtilImpl fileUtil;
-    @Test
-    void getFileExtension_HappyPath() {
-        // Pre defined values
-
-        // Expected Value
-
-        // Mock data
-        UUID fileId = UUID.randomUUID();
-        String extension = "extension";
-
-        String expectedFileName = fileId + "." + extension;
-
-        // Set up method
-
-        // Stubbing methods
-        String actual = assertDoesNotThrow(() -> fileUtil.getFileName(fileId, extension));
-
-        // Calling the method
-
-        // Behavior Verifications
-
-        // Assertions
-        assertThat(actual).isNotNull().isEqualTo(expectedFileName);
-    }
 
     @Test
     void checksum_HappyPath(@TempDir Path tempDir) throws IOException {

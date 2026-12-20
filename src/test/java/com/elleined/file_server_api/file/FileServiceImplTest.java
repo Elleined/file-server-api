@@ -95,9 +95,7 @@ class FileServiceImplTest {
         // Stubbing methods
         when(tika.detect(any(InputStream.class))).thenReturn(mediaType);
         when(fileUtil.getFileExtension(any(MediaType.class))).thenReturn(extension);
-        when(fileUtil.getFileName(any(UUID.class), anyString())).thenReturn(fileName);
         when(folderService.getByName(any(UUID.class))).thenReturn(folderPath);
-        when(fileUtil.resolve(any(Path.class), anyString())).thenReturn(filePath);
         doAnswer(answer -> {
             Files.createDirectory(folderPath);
             Files.createFile(filePath);
@@ -111,9 +109,7 @@ class FileServiceImplTest {
         // Behavior Verifications
         verify(tika).detect(any(InputStream.class));
         verify(fileUtil).getFileExtension(any(MediaType.class));
-        verify(fileUtil).getFileName(any(UUID.class), anyString());
         verify(folderService).getByName(any(UUID.class));
-        verify(fileUtil).resolve(any(Path.class), anyString());
         verify(fileFlattener).flattenImage(any(Path.class), any(MultipartFile.class), anyString());
         verify(fileUtil).checksum(any(Path.class));
         verifyNoMoreInteractions(fileFlattener);
@@ -148,12 +144,10 @@ class FileServiceImplTest {
         String extension = "pdf";
         String mediaType = "application/pdf";
         UUID folder = UUID.randomUUID();
-        String fileName = UUID.randomUUID() + "." + extension;
 
         Path folderPath = tempDir.resolve(folder.toString()).normalize();
         Files.createDirectory(folderPath);
 
-        Path filePath = folderPath.resolve(fileName).normalize();
         MultipartFile file = mock(MultipartFile.class);
 
         // Set up method
@@ -162,9 +156,7 @@ class FileServiceImplTest {
         // Stubbing methods
         when(tika.detect(any(InputStream.class))).thenReturn(mediaType);
         when(fileUtil.getFileExtension(any(MediaType.class))).thenReturn(extension);
-        when(fileUtil.getFileName(any(UUID.class), anyString())).thenReturn(fileName);
         when(folderService.getByName(any(UUID.class))).thenReturn(folderPath);
-        when(fileUtil.resolve(any(Path.class), anyString())).thenReturn(filePath);
         when(fileUtil.checksum(any(Path.class))).thenReturn(checksum);
 
         // Calling the method
@@ -173,9 +165,7 @@ class FileServiceImplTest {
         // Behavior Verifications
         verify(tika).detect(any(InputStream.class));
         verify(fileUtil).getFileExtension(any(MediaType.class));
-        verify(fileUtil).getFileName(any(UUID.class), anyString());
         verify(folderService).getByName(any(UUID.class));
-        verify(fileUtil).resolve(any(Path.class), anyString());
         verify(fileUtil).checksum(any(Path.class));
 
         // Assertions

@@ -14,7 +14,10 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.file.*;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
 import java.util.Optional;
@@ -55,10 +58,10 @@ public class FileServiceImpl implements FileService {
         UUID fileId = UUID.randomUUID();
 
         String realExtension = fileUtil.getFileExtension(realMediaType);
-        String fileName = fileUtil.getFileName(fileId, realExtension);
+        String fileName = fileId + "." + realExtension;
 
         Path folderPath = folderService.getByName(folder);
-        Path filePath = fileUtil.resolve(folderPath, fileName);
+        Path filePath = folderPath.resolve(fileName).normalize();
 
         if (realMediaType.toString().startsWith("image"))
             fileFlattener.flattenImage(filePath, file, realExtension);

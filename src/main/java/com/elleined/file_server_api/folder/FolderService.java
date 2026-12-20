@@ -1,5 +1,7 @@
 package com.elleined.file_server_api.folder;
 
+import jakarta.validation.constraints.NotNull;
+
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.UUID;
@@ -7,6 +9,7 @@ import java.util.UUID;
 public interface FolderService {
     UUID save() throws IOException;
 
-    Path getByName(UUID folder) throws IOException;
-    void delete(UUID folder) throws IOException;
+    Path getByName(@NotNull UUID folder) throws IOException;
+
+    void delete(@NotNull UUID folder) throws IOException;
 }

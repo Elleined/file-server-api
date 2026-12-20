@@ -15,18 +15,12 @@ import java.util.List;
 @ControllerAdvice
 public class ExceptionController {
 
-    @ExceptionHandler(IOException.class)
-    public ResponseEntity<String> handleIOException(IOException e) {
-        return new ResponseEntity<>(e.getMessage(), HttpStatus.BAD_REQUEST);
-    }
-
-    @ExceptionHandler(TikaException.class)
-    public ResponseEntity<String> handleTikaException(TikaException ex) {
-        return new ResponseEntity<>(ex.getMessage(), HttpStatus.BAD_REQUEST);
-    }
-
-    @ExceptionHandler(FileServerAPIException.class)
-    public ResponseEntity<String> handleFileServerAPIException(FileServerAPIException ex) {
+    @ExceptionHandler({
+            IOException.class,
+            TikaException.class,
+            FileServerAPIException.class
+    })
+    public ResponseEntity<String> handleBadRequest(TikaException ex) {
         return new ResponseEntity<>(ex.getMessage(), HttpStatus.BAD_REQUEST);
     }
 

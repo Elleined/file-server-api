@@ -15,8 +15,8 @@ public class FolderController {
     }
 
     @PostMapping
-    public String save() throws IOException {
-        return folderService.save().toString();
+    public UUID save() throws IOException {
+        return folderService.save();
     }
 
     @DeleteMapping("/{folder}")
