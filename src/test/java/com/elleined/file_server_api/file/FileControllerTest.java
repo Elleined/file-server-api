@@ -2,7 +2,6 @@ package com.elleined.file_server_api.file;
 
 import com.elleined.file_server_api.exception.FileServerAPIException;
 import com.elleined.file_server_api.file.util.FileUtil;
-import jakarta.servlet.ServletException;
 import org.apache.tika.mime.MimeTypeException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,14 +22,11 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.util.NoSuchElementException;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -85,14 +81,14 @@ class FileControllerTest {
                 new byte[]{1, 2, 3, 4}
         );
         FileDTO expectedDto = new FileDTO(
-                LocalDateTime.of(2026, 1, 15, 10, 30),
+                Instant.parse("2026-01-15T10:30:00Z"),
                 folder,
                 fileId,
                 "png",
                 MediaType.IMAGE_PNG_VALUE,
                 "abc123checksum"
         );
-        when(fileService.save(eq(folder), any(MultipartFile.class))).thenReturn(expectedDto);
+        when(fileService.save(eq(folder), any(MultipartFile.class))).thenReturn(Optional.of(expectedDto));
 
         // Act & Assert
         mockMvc.perform(multipart("/folders/{folder}/files", folder).file(file))
@@ -133,6 +129,20 @@ class FileControllerTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(fileService);
+    }
+
+    @Test
+    @DisplayName("POST /folders/{folder}/files returns 400 Bad Request when fileService returns empty Optional")
+    void save_EmptyOptional_ReturnsBadRequest() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        MockMultipartFile file = new MockMultipartFile("file", "sample.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1});
+        when(fileService.save(eq(folder), any(MultipartFile.class))).thenReturn(Optional.empty());
+
+        // Act & Assert
+        mockMvc.perform(multipart("/folders/{folder}/files", folder).file(file))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("Failed to save file in folder " + folder));
     }
 
     @Test
@@ -208,17 +218,17 @@ class FileControllerTest {
     }
 
     @Test
-    @DisplayName("GET /folders/{folder}/files/{file} propagates NoSuchElementException when file is absent")
-    void getByUUID_FileNotFound_ThrowsNoSuchElementException() throws Exception {
+    @DisplayName("GET /folders/{folder}/files/{file} returns 400 Bad Request when file is absent")
+    void getByUUID_FileNotFound_ReturnsBadRequest() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
         UUID fileId = UUID.randomUUID();
         when(fileService.getByUUID(folder, fileId)).thenReturn(Optional.empty());
 
         // Act & Assert
-        assertThatThrownBy(() -> mockMvc.perform(get("/folders/{folder}/files/{file}", folder, fileId)))
-                .isInstanceOf(ServletException.class)
-                .hasCauseInstanceOf(NoSuchElementException.class);
+        mockMvc.perform(get("/folders/{folder}/files/{file}", folder, fileId))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("File " + fileId + " not found in folder " + folder));
 
         verifyNoInteractions(fileUtil);
     }
@@ -309,19 +319,18 @@ class FileControllerTest {
     }
 
     @Test
-    @DisplayName("GET /folders/{folder}/files/{file}/verify propagates NoSuchElementException when file is absent")
-    void isChecksumMatched_FileNotFound_ThrowsNoSuchElementException() throws Exception {
+    @DisplayName("GET /folders/{folder}/files/{file}/verify returns 400 Bad Request when file is absent")
+    void isChecksumMatched_FileNotFound_ReturnsBadRequest() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
         UUID fileId = UUID.randomUUID();
         when(fileService.getByUUID(folder, fileId)).thenReturn(Optional.empty());
 
         // Act & Assert
-        assertThatThrownBy(() -> mockMvc.perform(
-                get("/folders/{folder}/files/{file}/verify", folder, fileId)
-                        .param("checksum", "hash")))
-                .isInstanceOf(ServletException.class)
-                .hasCauseInstanceOf(NoSuchElementException.class);
+        mockMvc.perform(get("/folders/{folder}/files/{file}/verify", folder, fileId)
+                        .param("checksum", "hash"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("File " + fileId + " not found in folder " + folder));
 
         verifyNoInteractions(fileUtil);
     }
@@ -357,17 +366,17 @@ class FileControllerTest {
     }
 
     @Test
-    @DisplayName("DELETE /folders/{folder}/files/{file} propagates NoSuchElementException when file is absent")
-    void delete_FileNotFound_ThrowsNoSuchElementException() throws Exception {
+    @DisplayName("DELETE /folders/{folder}/files/{file} returns 400 Bad Request when file is absent")
+    void delete_FileNotFound_ReturnsBadRequest() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
         UUID fileId = UUID.randomUUID();
         when(fileService.getByUUID(folder, fileId)).thenReturn(Optional.empty());
 
         // Act & Assert
-        assertThatThrownBy(() -> mockMvc.perform(delete("/folders/{folder}/files/{file}", folder, fileId)))
-                .isInstanceOf(ServletException.class)
-                .hasCauseInstanceOf(NoSuchElementException.class);
+        mockMvc.perform(delete("/folders/{folder}/files/{file}", folder, fileId))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("File " + fileId + " not found in folder " + folder));
     }
 
     @Test

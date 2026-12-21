@@ -29,14 +29,16 @@ public class FileController {
     public FileDTO save(@PathVariable("folder") UUID folder,
                         @RequestPart("file") MultipartFile file) throws IOException, NoSuchAlgorithmException, FileServerAPIException, MimeTypeException {
 
-        return fileService.save(folder, file).orElseThrow();
+        return fileService.save(folder, file)
+                .orElseThrow(() -> new FileServerAPIException("Failed to save file in folder " + folder));
     }
 
     @GetMapping("/{file}")
     public ResponseEntity<StreamingResponseBody> getByUUID(@PathVariable("folder") UUID folder,
                                                            @PathVariable("file") UUID file) throws IOException, FileServerAPIException, MimeTypeException {
 
-        FileEntity fetchedFile = fileService.getByUUID(folder, file).orElseThrow();
+        FileEntity fetchedFile = fileService.getByUUID(folder, file)
+                .orElseThrow(() -> new FileServerAPIException("File " + file + " not found in folder " + folder));
         StreamingResponseBody response = fileUtil.stream(fetchedFile.filePath());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, fetchedFile.getContentDisposition())
@@ -49,7 +51,8 @@ public class FileController {
                                      @PathVariable("file") UUID file,
                                      @RequestParam("checksum") String checksum) throws IOException, NoSuchAlgorithmException, FileServerAPIException, MimeTypeException {
 
-        FileEntity fetchedFile = fileService.getByUUID(folder, file).orElseThrow();
+        FileEntity fetchedFile = fileService.getByUUID(folder, file)
+                .orElseThrow(() -> new FileServerAPIException("File " + file + " not found in folder " + folder));
         String fetchedFileChecksum = fileUtil.checksum(fetchedFile.filePath());
 
         return fetchedFileChecksum.equals(checksum);
@@ -59,7 +62,8 @@ public class FileController {
     public void delete(@PathVariable("folder") UUID folder,
                        @PathVariable("file") UUID file) throws IOException, MimeTypeException, FileServerAPIException {
 
-        FileEntity fetchedFile = fileService.getByUUID(folder, file).orElseThrow();
+        FileEntity fetchedFile = fileService.getByUUID(folder, file)
+                .orElseThrow(() -> new FileServerAPIException("File " + file + " not found in folder " + folder));
         fileService.delete(fetchedFile.filePath());
     }
 }

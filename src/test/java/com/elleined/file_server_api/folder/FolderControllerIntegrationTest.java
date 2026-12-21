@@ -42,8 +42,11 @@ class FolderControllerIntegrationTest {
                 .andReturn());
 
         // Check if folder really exists
-        UUID folder = UUID.fromString(mvcResult.getResponse().getContentAsString());
+        UUID folder = UUID.fromString(mvcResult.getResponse().getContentAsString().replace("\"", ""));
         assertThat(Paths.get(uploadPath).resolve(folder.toString())).exists().isDirectory();
+
+        // Clean up created folder
+        assertDoesNotThrow(() -> mockMvc.perform(delete("/folders/{folder}", folder)).andExpect(status().isOk()));
     }
 
     @Test
@@ -56,7 +59,7 @@ class FolderControllerIntegrationTest {
                 .andReturn());
 
         // Check if folder really exists
-        UUID folder = UUID.fromString(saveResult.getResponse().getContentAsString());
+        UUID folder = UUID.fromString(saveResult.getResponse().getContentAsString().replace("\"", ""));
         assertThat(Paths.get(uploadPath).resolve(folder.toString())).exists().isDirectory();
 
         assertDoesNotThrow(() -> mockMvc.perform(delete("/folders/{folder}", folder)).andExpect(status().isOk()));

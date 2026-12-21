@@ -1,55 +1,54 @@
 package com.elleined.file_server_api.file;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@ExtendWith(MockitoExtension.class)
 class FileDTOTest {
 
     @Test
-    void fileDTO_HappyPath() {
-        // Pre defined values
-
-        // Expected Value
+    @DisplayName("Convenience constructor sets uploadedAt, stringifies mediaType, and builds fileName")
+    void fileDTO_ConvenienceConstructor_HappyPath() {
+        // Arrange
         UUID folder = UUID.randomUUID();
         UUID file = UUID.randomUUID();
-        String extension = "testExtension";
+        String extension = "png";
         MediaType mediaType = MediaType.IMAGE_PNG;
         String checksum = "testChecksum";
-        String fileName = file + "." + extension;
+        Instant before = Instant.now();
 
-        // Mock data
-
-        // Set up method
-
-        // Stubbing methods
-
-        // Calling the method
+        // Act
         FileDTO fileDTO = new FileDTO(folder, file, extension, mediaType, checksum);
 
-        // Behavior Verifications
+        // Assert
+        Instant after = Instant.now();
+        assertThat(fileDTO.uploadedAt()).isBetween(before, after);
+        assertThat(fileDTO.folder()).isEqualTo(folder);
+        assertThat(fileDTO.fileId()).isEqualTo(file);
+        assertThat(fileDTO.extension()).isEqualTo(extension);
+        assertThat(fileDTO.mediaType()).isEqualTo(MediaType.IMAGE_PNG_VALUE);
+        assertThat(fileDTO.checksum()).isEqualTo(checksum);
+        assertThat(fileDTO.getFileName()).isEqualTo(file + "." + extension);
+    }
 
-        // Assertions
-        assertThat(fileDTO).isNotNull();
+    @Test
+    @DisplayName("Canonical constructor preserves explicit uploadedAt Instant")
+    void fileDTO_CanonicalConstructor_PreservesUploadedAt() {
+        // Arrange
+        Instant uploadedAt = Instant.parse("2026-06-15T12:00:00Z");
+        UUID folder = UUID.randomUUID();
+        UUID file = UUID.randomUUID();
 
-        assertThat(fileDTO.uploadedAt()).isNotNull();
+        // Act
+        FileDTO fileDTO = new FileDTO(uploadedAt, folder, file, "pdf", MediaType.APPLICATION_PDF_VALUE, "abc123");
 
-        assertThat(folder).isEqualTo(fileDTO.folder());
-
-        assertThat(file).isEqualTo(fileDTO.fileId());
-
-        assertThat(extension).isEqualTo(fileDTO.extension());
-
-        assertThat(mediaType.toString()).hasToString(fileDTO.mediaType());
-
-        assertThat(checksum).isEqualTo(fileDTO.checksum());
-
-        assertThat(fileDTO.getFileName()).isNotNull().isEqualTo(fileName);
+        // Assert
+        assertThat(fileDTO.uploadedAt()).isEqualTo(uploadedAt);
+        assertThat(fileDTO.getFileName()).isEqualTo(file + ".pdf");
     }
 }

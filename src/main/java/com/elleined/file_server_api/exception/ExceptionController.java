@@ -20,7 +20,7 @@ public class ExceptionController {
             TikaException.class,
             FileServerAPIException.class
     })
-    public ResponseEntity<String> handleBadRequest(TikaException ex) {
+    public ResponseEntity<String> handleBadRequest(Exception ex) {
         return new ResponseEntity<>(ex.getMessage(), HttpStatus.BAD_REQUEST);
     }
 

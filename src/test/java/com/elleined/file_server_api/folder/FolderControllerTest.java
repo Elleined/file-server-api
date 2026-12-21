@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.io.IOException;
 import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.NoSuchFileException;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.Mockito.doNothing;
@@ -38,14 +39,26 @@ class FolderControllerTest {
     void save_HappyPath() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
-        when(folderService.save()).thenReturn(folder);
+        when(folderService.save()).thenReturn(Optional.of(folder));
 
         // Act & Assert
         mockMvc.perform(post("/folders"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(folder.toString()));
+                .andExpect(content().string("\"" + folder + "\""));
 
         verify(folderService).save();
+    }
+
+    @Test
+    @DisplayName("POST /folders returns 400 Bad Request when FolderService returns empty Optional")
+    void save_EmptyOptional_ReturnsBadRequest() throws Exception {
+        // Arrange
+        when(folderService.save()).thenReturn(Optional.empty());
+
+        // Act & Assert
+        mockMvc.perform(post("/folders"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("Failed to create folder"));
     }
 
     @Test

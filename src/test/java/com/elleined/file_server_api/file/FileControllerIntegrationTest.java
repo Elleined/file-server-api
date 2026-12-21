@@ -56,7 +56,7 @@ class FileControllerIntegrationTest {
     @MethodSource("filePayloads")
     void saveFolder_ThenSaveFile_ThenGetByUUID_ThenVerifyFileChecksum_ThenDelete(InputStream inputStream) throws IOException {
         // Creating the folder
-        UUID folder = folderService.save();
+        UUID folder = folderService.save().orElseThrow();
 
         // Checks if the folder really created
         Path folderPath = Paths.get(uploadPath).resolve(folder.toString());
@@ -98,11 +98,17 @@ class FileControllerIntegrationTest {
                 .andExpect(content().contentType(fileDTO.mediaType()))
         );
 
-        // Verify file checksum
+        // Verify file checksum (matching and non-matching)
         assertDoesNotThrow(() -> mockMvc.perform(get("/folders/{folder}/files/{file}/verify", fileDTO.folder(), fileDTO.fileId())
                         .param("checksum", fileDTO.checksum()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", Matchers.is(true)))
+        );
+
+        assertDoesNotThrow(() -> mockMvc.perform(get("/folders/{folder}/files/{file}/verify", fileDTO.folder(), fileDTO.fileId())
+                        .param("checksum", "wrong-checksum"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", Matchers.is(false)))
         );
 
         // Delete the file
@@ -111,5 +117,9 @@ class FileControllerIntegrationTest {
         );
 
         assertThat(filePath).doesNotExist();
+
+        // Clean up the folder
+        folderService.delete(folder);
+        assertThat(folderPath).doesNotExist();
     }
 }
