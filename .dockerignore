@@ -1,6 +1,5 @@
 # Ignore everything
 *
 
-# Allow /build/libs
-!/build/libs
-!/docker
+# Allow only the packaged application JAR
+!/build/libs/file-server-api.jar

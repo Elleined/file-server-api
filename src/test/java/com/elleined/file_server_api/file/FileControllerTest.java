@@ -2,34 +2,52 @@ package com.elleined.file_server_api.file;
 
 import com.elleined.file_server_api.exception.FileServerAPIException;
 import com.elleined.file_server_api.file.util.FileUtil;
+import jakarta.servlet.ServletException;
 import org.apache.tika.mime.MimeTypeException;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.security.NoSuchAlgorithmException;
+import java.time.LocalDateTime;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.is;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(FileController.class)
 class FileControllerTest {
@@ -46,145 +64,327 @@ class FileControllerTest {
     @TempDir
     private Path tempDir;
 
-    private static Stream<Arguments> getByUUID_HappyPath_Payload() {
+    private static Stream<Arguments> downloadableMediaTypes() {
         return Stream.of(
                 Arguments.of(MediaType.IMAGE_PNG, "inline", "png"),
-                Arguments.of(MediaType.IMAGE_JPEG, "inline", "jpeg"),
+                Arguments.of(MediaType.IMAGE_JPEG, "inline", "jpg"),
                 Arguments.of(MediaType.APPLICATION_PDF, "attachment", "pdf")
         );
     }
 
     @Test
-    void save_HappyPath() throws IOException, FileServerAPIException, NoSuchAlgorithmException, MimeTypeException {
-        // Pre defined values
+    @DisplayName("POST /folders/{folder}/files returns 200 OK with FileDTO JSON payload")
+    void save_HappyPath() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "sample.png",
+                MediaType.IMAGE_PNG_VALUE,
+                new byte[]{1, 2, 3, 4}
+        );
+        FileDTO expectedDto = new FileDTO(
+                LocalDateTime.of(2026, 1, 15, 10, 30),
+                folder,
+                fileId,
+                "png",
+                MediaType.IMAGE_PNG_VALUE,
+                "abc123checksum"
+        );
+        when(fileService.save(eq(folder), any(MultipartFile.class))).thenReturn(expectedDto);
 
-        // Expected Value
-
-        // Mock data
-        MockMultipartFile file = mock(MockMultipartFile.class);
-        FileDTO fileDTO = mock(FileDTO.class);
-
-        // Set up method
-        when(file.getName()).thenReturn("file");
-        when(file.getInputStream()).thenReturn(new ByteArrayInputStream(new byte[0]));
-
-        // Stubbing methods
-        when(fileService.save(any(UUID.class), any(MultipartFile.class))).thenReturn(fileDTO);
-
-        // Calling the method
-        assertDoesNotThrow(() -> mockMvc.perform(multipart("/folders/{folder}/files", UUID.randomUUID().toString())
-                        .file(file))
+        // Act & Assert
+        mockMvc.perform(multipart("/folders/{folder}/files", folder).file(file))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(MediaType.APPLICATION_JSON))
-        );
+                .andExpect(jsonPath("$.folder", is(folder.toString())))
+                .andExpect(jsonPath("$.file_id", is(fileId.toString())))
+                .andExpect(jsonPath("$.extension", is("png")))
+                .andExpect(jsonPath("$.media_type", is(MediaType.IMAGE_PNG_VALUE)))
+                .andExpect(jsonPath("$.checksum", is("abc123checksum")))
+                .andExpect(jsonPath("$.file_name", is(fileId + ".png")))
+                .andExpect(jsonPath("$.uploaded_at").isNotEmpty());
 
-        // Behavior Verifications
-        verify(fileService).save(any(UUID.class), any(MultipartFile.class));
-
-        // Assertions
+        verify(fileService).save(eq(folder), any(MultipartFile.class));
     }
 
-    @ParameterizedTest
-    @MethodSource("getByUUID_HappyPath_Payload")
-    void getByUUID_HappyPath(MediaType mediaType, String contentDisposition, String extension) throws FileServerAPIException, IOException, MimeTypeException {
-        // Pre defined values
+    @Test
+    @DisplayName("POST /folders/{folder}/files returns 400 Bad Request for invalid folder UUID")
+    void save_InvalidFolderUuid_ReturnsBadRequest() throws Exception {
+        // Arrange
+        MockMultipartFile file = new MockMultipartFile("file", "sample.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1});
 
-        // Expected Value
+        // Act & Assert
+        mockMvc.perform(multipart("/folders/{folder}/files", "not-a-uuid").file(file))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(fileService);
+    }
+
+    @Test
+    @DisplayName("POST /folders/{folder}/files returns 400 Bad Request when file part is missing")
+    void save_MissingFilePart_ReturnsBadRequest() throws Exception {
+        // Arrange
         UUID folder = UUID.randomUUID();
-        UUID file = UUID.randomUUID();
-        String fileName = file + "." + extension;
 
-        // Mock data
-        FileEntity fileEntity = mock(FileEntity.class);
-        when(fileEntity.filePath()).thenReturn(tempDir);
-        when(fileEntity.mediaType()).thenReturn(mediaType.toString());
-        when(fileEntity.getContentDisposition()).thenReturn(contentDisposition);
-        when(fileEntity.getFileName()).thenReturn(fileName);
+        // Act & Assert
+        mockMvc.perform(multipart("/folders/{folder}/files", folder))
+                .andExpect(status().isBadRequest());
 
-        // Set up method
+        verifyNoInteractions(fileService);
+    }
 
-        // Stubbing methods
-        when(fileService.getByUUID(any(UUID.class), any(UUID.class))).thenReturn(Optional.of(fileEntity));
-        when(fileUtil.stream(any(Path.class))).thenReturn(outputStream -> {
-        });
+    @Test
+    @DisplayName("POST /folders/{folder}/files returns 400 Bad Request when FileServerAPIException is thrown")
+    void save_DisallowedMediaType_ReturnsBadRequest() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        MockMultipartFile file = new MockMultipartFile("file", "bad.txt", MediaType.TEXT_PLAIN_VALUE, new byte[]{1});
+        when(fileService.save(eq(folder), any(MultipartFile.class)))
+                .thenThrow(new FileServerAPIException("Disallowed mime type"));
 
-        // Calling the method
-        assertDoesNotThrow(() -> mockMvc.perform(get("/folders/{folder}/files/{file}", folder, file))
+        // Act & Assert
+        mockMvc.perform(multipart("/folders/{folder}/files", folder).file(file))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("Disallowed mime type"));
+    }
+
+    @Test
+    @DisplayName("POST /folders/{folder}/files returns 400 Bad Request when MimeTypeException is thrown")
+    void save_MimeTypeException_ReturnsBadRequest() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        MockMultipartFile file = new MockMultipartFile("file", "bad.bin", MediaType.APPLICATION_OCTET_STREAM_VALUE, new byte[]{1});
+        when(fileService.save(eq(folder), any(MultipartFile.class)))
+                .thenThrow(new MimeTypeException("Unknown mime type"));
+
+        // Act & Assert
+        mockMvc.perform(multipart("/folders/{folder}/files", folder).file(file))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("Unknown mime type"));
+    }
+
+    @ParameterizedTest(name = "GET file streams {0} with Content-Disposition {1}")
+    @MethodSource("downloadableMediaTypes")
+    @DisplayName("GET /folders/{folder}/files/{file} streams file bytes with expected headers")
+    void getByUUID_HappyPath(MediaType mediaType, String expectedDisposition, String extension) throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        Path filePath = tempDir.resolve(fileId + "." + extension);
+        byte[] contentBytes = "streamed-file-payload".getBytes(StandardCharsets.UTF_8);
+        FileEntity entity = new FileEntity(filePath, fileId, extension, mediaType);
+
+        when(fileService.getByUUID(folder, fileId)).thenReturn(Optional.of(entity));
+        when(fileUtil.stream(filePath)).thenReturn(outputStream -> outputStream.write(contentBytes));
+
+        // Act & Assert
+        MvcResult mvcResult = mockMvc.perform(get("/folders/{folder}/files/{file}", folder, fileId))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(mvcResult))
                 .andExpect(status().isOk())
                 .andExpect(content().contentType(mediaType))
                 .andExpect(header().string(
                         HttpHeaders.CONTENT_DISPOSITION,
-                        String.format("%s; filename=\"%s\"", contentDisposition, fileName)
+                        expectedDisposition + "; filename=\"" + fileId + "." + extension + "\""
                 ))
-        );
+                .andExpect(content().bytes(contentBytes));
 
-        // Behavior Verifications
-        verify(fileService).getByUUID(any(UUID.class), any(UUID.class));
-        verify(fileUtil).stream(any(Path.class));
-
-        // Assertions
+        verify(fileService).getByUUID(folder, fileId);
+        verify(fileUtil).stream(filePath);
     }
 
     @Test
-    void isChecksumMatched_HappyPath(@TempDir Path tempDir) throws FileServerAPIException, IOException, NoSuchAlgorithmException, MimeTypeException {
-        // Pre defined values
+    @DisplayName("GET /folders/{folder}/files/{file} returns 400 Bad Request for invalid UUID")
+    void getByUUID_InvalidUuid_ReturnsBadRequest() throws Exception {
+        // Act & Assert
+        mockMvc.perform(get("/folders/{folder}/files/{file}", UUID.randomUUID(), "invalid-uuid"))
+                .andExpect(status().isBadRequest());
 
-        // Expected Value
-        boolean shouldBe = true;
+        verifyNoInteractions(fileService, fileUtil);
+    }
 
-        // Mock data
-        FileEntity fileEntity = mock(FileEntity.class);
-        String checksum = "checksum";
+    @Test
+    @DisplayName("GET /folders/{folder}/files/{file} propagates NoSuchElementException when file is absent")
+    void getByUUID_FileNotFound_ThrowsNoSuchElementException() throws Exception {
+        // Arrange
         UUID folder = UUID.randomUUID();
-        UUID file = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        when(fileService.getByUUID(folder, fileId)).thenReturn(Optional.empty());
 
-        // Set up method
+        // Act & Assert
+        assertThatThrownBy(() -> mockMvc.perform(get("/folders/{folder}/files/{file}", folder, fileId)))
+                .isInstanceOf(ServletException.class)
+                .hasCauseInstanceOf(NoSuchElementException.class);
 
-        // Stubbing methods
-        when(fileService.getByUUID(any(UUID.class), any(UUID.class))).thenReturn(Optional.of(fileEntity));
-        when(fileEntity.filePath()).thenReturn(tempDir);
-        when(fileUtil.checksum(any(Path.class))).thenReturn(checksum);
+        verifyNoInteractions(fileUtil);
+    }
 
-        // Calling the method
-        assertDoesNotThrow(() -> mockMvc.perform(get("/folders/{folder}/files/{file}/verify", folder, file)
+    @Test
+    @DisplayName("GET /folders/{folder}/files/{file} returns 400 Bad Request when IOException occurs")
+    void getByUUID_IOException_ReturnsBadRequest() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        when(fileService.getByUUID(folder, fileId)).thenThrow(new IOException("Folder not found"));
+
+        // Act & Assert
+        mockMvc.perform(get("/folders/{folder}/files/{file}", folder, fileId))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("Folder not found"));
+    }
+
+    @Test
+    @DisplayName("GET /folders/{folder}/files/{file}/verify returns true when checksum matches")
+    void isChecksumMatched_MatchingChecksum_ReturnsTrue() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        Path filePath = tempDir.resolve(fileId + ".png");
+        FileEntity entity = new FileEntity(filePath, fileId, "png", MediaType.IMAGE_PNG);
+        String checksum = "expected-sha256-hash";
+
+        when(fileService.getByUUID(folder, fileId)).thenReturn(Optional.of(entity));
+        when(fileUtil.checksum(filePath)).thenReturn(checksum);
+
+        // Act & Assert
+        mockMvc.perform(get("/folders/{folder}/files/{file}/verify", folder, fileId)
                         .param("checksum", checksum))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", is(shouldBe)))
-        );
+                .andExpect(jsonPath("$", is(true)));
 
-        // Behavior Verifications
-        verify(fileService).getByUUID(any(UUID.class), any(UUID.class));
-        verify(fileUtil).checksum(any(Path.class));
-
-        // Assertions
+        verify(fileService).getByUUID(folder, fileId);
+        verify(fileUtil).checksum(filePath);
     }
 
     @Test
-    void delete_HappyPath() throws IOException, MimeTypeException, FileServerAPIException {
-        // Pre defined values
+    @DisplayName("GET /folders/{folder}/files/{file}/verify returns false when checksum does not match")
+    void isChecksumMatched_Mismatch_ReturnsFalse() throws Exception {
+        // Arrange
         UUID folder = UUID.randomUUID();
-        UUID file = UUID.randomUUID();
-        Path filePath = tempDir.resolve(folder.toString()).resolve(file.toString());
+        UUID fileId = UUID.randomUUID();
+        Path filePath = tempDir.resolve(fileId + ".png");
+        FileEntity entity = new FileEntity(filePath, fileId, "png", MediaType.IMAGE_PNG);
 
-        // Expected Value
-        FileEntity fileEntity = mock(FileEntity.class);
+        when(fileService.getByUUID(folder, fileId)).thenReturn(Optional.of(entity));
+        when(fileUtil.checksum(filePath)).thenReturn("actual-hash");
 
-        // Mock data
-        // Stubbing methods
-        when(fileService.getByUUID(any(UUID.class), any(UUID.class))).thenReturn(Optional.of(fileEntity));
-        when(fileEntity.filePath()).thenReturn(filePath);
-        doNothing().when(fileService).delete(any(Path.class));
-
-        // Set up method
-        assertDoesNotThrow(() -> mockMvc.perform(delete("/folders/{folder}/files/{file}", folder, file))
+        // Act & Assert
+        mockMvc.perform(get("/folders/{folder}/files/{file}/verify", folder, fileId)
+                        .param("checksum", "different-hash"))
                 .andExpect(status().isOk())
-        );
+                .andExpect(jsonPath("$", is(false)));
+    }
 
-        // Behavior Verifications
-        verify(fileService).getByUUID(any(UUID.class), any(UUID.class));
-        verify(fileEntity).filePath();
-        verify(fileService).delete(any(Path.class));
+    @Test
+    @DisplayName("GET /folders/{folder}/files/{file}/verify returns false when checksum query param is blank")
+    void isChecksumMatched_BlankChecksum_ReturnsFalse() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        Path filePath = tempDir.resolve(fileId + ".png");
+        FileEntity entity = new FileEntity(filePath, fileId, "png", MediaType.IMAGE_PNG);
 
-        // Assertions
+        when(fileService.getByUUID(folder, fileId)).thenReturn(Optional.of(entity));
+        when(fileUtil.checksum(filePath)).thenReturn("actual-hash");
+
+        // Act & Assert
+        mockMvc.perform(get("/folders/{folder}/files/{file}/verify", folder, fileId)
+                        .param("checksum", "   "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", is(false)));
+    }
+
+    @Test
+    @DisplayName("GET /folders/{folder}/files/{file}/verify returns 400 Bad Request when checksum param is missing")
+    void isChecksumMatched_MissingChecksumParam_ReturnsBadRequest() throws Exception {
+        // Act & Assert
+        mockMvc.perform(get("/folders/{folder}/files/{file}/verify", UUID.randomUUID(), UUID.randomUUID()))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(fileService, fileUtil);
+    }
+
+    @Test
+    @DisplayName("GET /folders/{folder}/files/{file}/verify propagates NoSuchElementException when file is absent")
+    void isChecksumMatched_FileNotFound_ThrowsNoSuchElementException() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        when(fileService.getByUUID(folder, fileId)).thenReturn(Optional.empty());
+
+        // Act & Assert
+        assertThatThrownBy(() -> mockMvc.perform(
+                get("/folders/{folder}/files/{file}/verify", folder, fileId)
+                        .param("checksum", "hash")))
+                .isInstanceOf(ServletException.class)
+                .hasCauseInstanceOf(NoSuchElementException.class);
+
+        verifyNoInteractions(fileUtil);
+    }
+
+    @Test
+    @DisplayName("DELETE /folders/{folder}/files/{file} returns 200 OK and deletes resolved file path")
+    void delete_HappyPath() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        Path filePath = tempDir.resolve(folder.toString()).resolve(fileId + ".png");
+        FileEntity entity = new FileEntity(filePath, fileId, "png", MediaType.IMAGE_PNG);
+
+        when(fileService.getByUUID(folder, fileId)).thenReturn(Optional.of(entity));
+        doNothing().when(fileService).delete(filePath);
+
+        // Act & Assert
+        mockMvc.perform(delete("/folders/{folder}/files/{file}", folder, fileId))
+                .andExpect(status().isOk());
+
+        verify(fileService).getByUUID(folder, fileId);
+        verify(fileService).delete(filePath);
+    }
+
+    @Test
+    @DisplayName("DELETE /folders/{folder}/files/{file} returns 400 Bad Request for invalid UUID")
+    void delete_InvalidUuid_ReturnsBadRequest() throws Exception {
+        // Act & Assert
+        mockMvc.perform(delete("/folders/{folder}/files/{file}", "bad-uuid", UUID.randomUUID()))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(fileService);
+    }
+
+    @Test
+    @DisplayName("DELETE /folders/{folder}/files/{file} propagates NoSuchElementException when file is absent")
+    void delete_FileNotFound_ThrowsNoSuchElementException() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        when(fileService.getByUUID(folder, fileId)).thenReturn(Optional.empty());
+
+        // Act & Assert
+        assertThatThrownBy(() -> mockMvc.perform(delete("/folders/{folder}/files/{file}", folder, fileId)))
+                .isInstanceOf(ServletException.class)
+                .hasCauseInstanceOf(NoSuchElementException.class);
+    }
+
+    @Test
+    @DisplayName("DELETE /folders/{folder}/files/{file} returns 400 Bad Request when delete throws IOException")
+    void delete_IOException_ReturnsBadRequest() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        Path filePath = tempDir.resolve(fileId + ".png");
+        FileEntity entity = new FileEntity(filePath, fileId, "png", MediaType.IMAGE_PNG);
+
+        when(fileService.getByUUID(folder, fileId)).thenReturn(Optional.of(entity));
+        doThrow(new IOException("Delete failed")).when(fileService).delete(filePath);
+
+        // Act & Assert
+        mockMvc.perform(delete("/folders/{folder}/files/{file}", folder, fileId))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("Delete failed"));
     }
 }

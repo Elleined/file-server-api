@@ -1,26 +1,43 @@
 services:
   file-server-api:
-    image: elleined/file-server-api:${IMAGE_TAG}
-    container_name: ${CONTAINER_NAME}
-    restart: always
+    image: elleined/file-server-api:${IMAGE_TAG:-latest}
+    container_name: ${CONTAINER_NAME:-file-server-api}
+    restart: unless-stopped
+    user: "${UID:-1000}:${GID:-1000}"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     environment:
-      - TZ=Asia/Manila
-      - UPLOAD_PATH=${UPLOAD_PATH}
-      - PORT=${PORT}
-      - MAX_FILE_SIZE_IN_MB=${MAX_FILE_SIZE_IN_MB}
-      - LOG_LEVEL=${LOG_LEVEL}
-      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS}
-      - SPRING_OPENAPI_ENABLED=${SPRING_OPENAPI_ENABLED}
+      - TZ=${TZ:-Asia/Manila}
+      - JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0
+      - UPLOAD_PATH=/uploads
+      - PORT=${PORT:?PORT is required}
+      - MAX_FILE_SIZE=${MAX_FILE_SIZE:-3MB}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:?ALLOWED_ORIGINS is required}
+      - SPRING_OPENAPI_ENABLED=${SPRING_OPENAPI_ENABLED:-false}
     ports:
       - "${PORT}:${PORT}"
     networks:
       - fsa-network
     volumes:
-      - ${HOST_UPLOAD_PATH}:${UPLOAD_PATH}
-      - /etc/localtime:/etc/localtime:ro
-      - /etc/timezone:/etc/timezone:ro
+      - ${HOST_UPLOAD_PATH:?HOST_UPLOAD_PATH is required}:/uploads
+    tmpfs:
+      - /tmp:size=64m
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     healthcheck:
-      test: [ "CMD", "wget", "--spider", "http://${CONTAINER_NAME}:${PORT}/${CONTEXT_PATH}/actuator/health" ]
+      test: [ "CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${PORT}/api/v2/fsa/actuator/health" ]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -28,7 +45,5 @@ services:
 
 networks:
   fsa-network:
-    name: ${NETWORK_NAME}
+    name: ${NETWORK_NAME:-prod-fsa-network}
     external: false
-    ipam:
-      driver: default

@@ -3,35 +3,27 @@
 **/build/
 !**/src/**/build/
 
+# Maven
+.mvn/
+
 # Gradle Wrapper
 !gradle-wrapper.jar
 !gradle-wrapper.properties
 
 # IDEs
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
-
 ### IntelliJ IDEA ###
 .idea/
 *.iws
 *.iml
 *.ipr
 
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-
 ### VS Code ###
 .vscode/
+
+# Environment
+.env
+.env.*
+!.env.example
 
 # Logs
 *.log
@@ -47,4 +39,4 @@ HELP.md
 !/src/test/resources/folder/.gitkeep
 
 /src/main/resources/folder/**
-!/src/main/resources/folder/.gitkeep
+!/src/main/resources/folder/.git-keep

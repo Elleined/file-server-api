@@ -1,20 +1,27 @@
 package com.elleined.file_server_api.folder;
 
-import org.hamcrest.Matchers;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.io.IOException;
+import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.NoSuchFileException;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(FolderController.class)
@@ -27,51 +34,80 @@ class FolderControllerTest {
     private FolderService folderService;
 
     @Test
-    void save_HappyPath() throws IOException {
-        // Pre defined values
-
-        // Expected Value
+    @DisplayName("POST /folders returns 200 OK with created folder UUID string")
+    void save_HappyPath() throws Exception {
+        // Arrange
         UUID folder = UUID.randomUUID();
-
-        // Mock data
-
-        // Set up method
-
-        // Stubbing methods
         when(folderService.save()).thenReturn(folder);
 
-        // Calling the method
-        assertDoesNotThrow(() -> mockMvc.perform(post("/folders"))
+        // Act & Assert
+        mockMvc.perform(post("/folders"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", Matchers.notNullValue()))
-                .andExpect(jsonPath("$", Matchers.is(folder.toString()))));
+                .andExpect(content().string(folder.toString()));
 
-        // Behavior Verifications
         verify(folderService).save();
-
-        // Assertions
     }
 
     @Test
-    void delete_HappyPath() throws IOException {
-        // Pre defined values
+    @DisplayName("POST /folders returns 400 Bad Request when FolderService throws IOException")
+    void save_IOException_ReturnsBadRequest() throws Exception {
+        // Arrange
+        when(folderService.save()).thenThrow(new IOException("Upload directory missing"));
 
-        // Expected Value
+        // Act & Assert
+        mockMvc.perform(post("/folders"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string("Upload directory missing"));
+    }
+
+    @Test
+    @DisplayName("DELETE /folders/{folder} returns 200 OK and delegates exact UUID to service")
+    void delete_HappyPath() throws Exception {
+        // Arrange
         UUID folder = UUID.randomUUID();
+        doNothing().when(folderService).delete(folder);
 
-        // Mock data
+        // Act & Assert
+        mockMvc.perform(delete("/folders/{folder}", folder))
+                .andExpect(status().isOk());
 
-        // Set up method
+        verify(folderService).delete(folder);
+    }
 
-        // Stubbing methods
-        doNothing().when(folderService).delete(any(UUID.class));
+    @ParameterizedTest(name = "DELETE /folders/{0} returns 400 Bad Request for malformed UUID")
+    @ValueSource(strings = {"not-a-uuid", "12345", "   "})
+    @DisplayName("DELETE /folders/{folder} returns 400 Bad Request for invalid UUID path variable")
+    void delete_InvalidUuid_ReturnsBadRequest(String invalidUuid) throws Exception {
+        // Act & Assert
+        mockMvc.perform(delete("/folders/{folder}", invalidUuid))
+                .andExpect(status().isBadRequest());
 
-        // Calling the method
-        assertDoesNotThrow(() -> mockMvc.perform(delete("/folders/{folder}", folder)).andExpect(status().isOk()));
+        verifyNoInteractions(folderService);
+    }
 
-        // Behavior Verifications
-        verify(folderService).delete(any(UUID.class));
+    @Test
+    @DisplayName("DELETE /folders/{folder} returns 400 Bad Request when folder does not exist")
+    void delete_MissingFolder_ReturnsBadRequest() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        doThrow(new NoSuchFileException(folder.toString())).when(folderService).delete(folder);
 
-        // Assertions
+        // Act & Assert
+        mockMvc.perform(delete("/folders/{folder}", folder))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(folder.toString()));
+    }
+
+    @Test
+    @DisplayName("DELETE /folders/{folder} returns 400 Bad Request when folder is not empty")
+    void delete_NonEmptyFolder_ReturnsBadRequest() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        doThrow(new DirectoryNotEmptyException(folder.toString())).when(folderService).delete(folder);
+
+        // Act & Assert
+        mockMvc.perform(delete("/folders/{folder}", folder))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(folder.toString()));
     }
 }
