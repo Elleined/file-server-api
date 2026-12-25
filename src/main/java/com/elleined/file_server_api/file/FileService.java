@@ -12,8 +12,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface FileService {
-    Optional<FileDTO> save(@NotNull UUID folder,
-                           @NotNull MultipartFile file) throws NoSuchAlgorithmException, IOException, MimeTypeException, FileServerAPIException;
+    FileDTO save(@NotNull UUID folder,
+                 @NotNull MultipartFile file) throws NoSuchAlgorithmException, IOException, MimeTypeException, FileServerAPIException;
 
     Optional<FileEntity> getByUUID(@NotNull UUID folder,
                                    @NotNull UUID file) throws IOException, FileServerAPIException, MimeTypeException;

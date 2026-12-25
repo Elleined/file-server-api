@@ -125,10 +125,10 @@ class FileServerIntegrationTest {
             mockMvc.perform(delete("/folders/{folder}/files/{file}", folder, fileDTO.fileId()))
                     .andExpect(status().isOk());
 
-            // 8. Verify file delete (removed from disk and returns 400 Bad Request on GET)
+            // 8. Verify file delete (removed from disk and returns 404 Not Found on GET)
             assertThat(filePath).doesNotExist();
             mockMvc.perform(get("/folders/{folder}/files/{file}", folder, fileDTO.fileId()))
-                    .andExpect(status().isBadRequest())
+                    .andExpect(status().isNotFound())
                     .andExpect(content().string("File " + fileDTO.fileId() + " not found in folder " + folder));
         } finally {
             // Clean up the second folder so test artifacts are not left behind

@@ -9,13 +9,6 @@ java {
         languageVersion = JavaLanguageVersion.of(25)
     }
 }
-
-configurations {
-    compileOnly {
-        extendsFrom annotationProcessor
-    }
-}
-
 repositories {
     mavenCentral()
 }
@@ -49,6 +42,14 @@ tasks.withType(JavaCompile).configureEach {
             disable("NullAway")
         }
     }
+}
+
+tasks.named('bootJar') {
+    archiveFileName = "${project.name}.jar"
+}
+
+tasks.named('jar') {
+    enabled = false
 }
 
 tasks.named('test') {

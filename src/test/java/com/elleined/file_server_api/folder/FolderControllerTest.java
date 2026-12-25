@@ -12,7 +12,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.io.IOException;
 import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.NoSuchFileException;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.Mockito.doNothing;
@@ -39,7 +38,7 @@ class FolderControllerTest {
     void save_HappyPath() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
-        when(folderService.save()).thenReturn(Optional.of(folder));
+        when(folderService.save()).thenReturn(folder);
 
         // Act & Assert
         mockMvc.perform(post("/folders"))
@@ -50,27 +49,15 @@ class FolderControllerTest {
     }
 
     @Test
-    @DisplayName("POST /folders returns 400 Bad Request when FolderService returns empty Optional")
-    void save_EmptyOptional_ReturnsBadRequest() throws Exception {
+    @DisplayName("POST /folders returns 500 Internal Server Error without leaking details when FolderService throws IOException")
+    void save_IOException_ReturnsInternalServerError() throws Exception {
         // Arrange
-        when(folderService.save()).thenReturn(Optional.empty());
+        when(folderService.save()).thenThrow(new IOException("/secret/upload/path"));
 
         // Act & Assert
         mockMvc.perform(post("/folders"))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().string("Failed to create folder"));
-    }
-
-    @Test
-    @DisplayName("POST /folders returns 400 Bad Request when FolderService throws IOException")
-    void save_IOException_ReturnsBadRequest() throws Exception {
-        // Arrange
-        when(folderService.save()).thenThrow(new IOException("Upload directory missing"));
-
-        // Act & Assert
-        mockMvc.perform(post("/folders"))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().string("Upload directory missing"));
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().string("An internal error occurred while processing the file"));
     }
 
     @Test
@@ -99,28 +86,28 @@ class FolderControllerTest {
     }
 
     @Test
-    @DisplayName("DELETE /folders/{folder} returns 400 Bad Request when folder does not exist")
-    void delete_MissingFolder_ReturnsBadRequest() throws Exception {
+    @DisplayName("DELETE /folders/{folder} returns 404 Not Found without leaking path when folder does not exist")
+    void delete_MissingFolder_ReturnsNotFound() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
-        doThrow(new NoSuchFileException(folder.toString())).when(folderService).delete(folder);
+        doThrow(new NoSuchFileException("/secret/path/" + folder)).when(folderService).delete(folder);
 
         // Act & Assert
         mockMvc.perform(delete("/folders/{folder}", folder))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().string(folder.toString()));
+                .andExpect(status().isNotFound())
+                .andExpect(content().string("Resource not found"));
     }
 
     @Test
-    @DisplayName("DELETE /folders/{folder} returns 400 Bad Request when folder is not empty")
-    void delete_NonEmptyFolder_ReturnsBadRequest() throws Exception {
+    @DisplayName("DELETE /folders/{folder} returns 409 Conflict without leaking path when folder is not empty")
+    void delete_NonEmptyFolder_ReturnsConflict() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
-        doThrow(new DirectoryNotEmptyException(folder.toString())).when(folderService).delete(folder);
+        doThrow(new DirectoryNotEmptyException("/secret/path/" + folder)).when(folderService).delete(folder);
 
         // Act & Assert
         mockMvc.perform(delete("/folders/{folder}", folder))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().string(folder.toString()));
+                .andExpect(status().isConflict())
+                .andExpect(content().string("Folder is not empty"));
     }
 }
