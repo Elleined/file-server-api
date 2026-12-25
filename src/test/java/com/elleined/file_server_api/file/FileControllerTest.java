@@ -88,7 +88,7 @@ class FileControllerTest {
                 MediaType.IMAGE_PNG_VALUE,
                 "abc123checksum"
         );
-        when(fileService.save(eq(folder), any(MultipartFile.class))).thenReturn(Optional.of(expectedDto));
+        when(fileService.save(eq(folder), any(MultipartFile.class))).thenReturn(expectedDto);
 
         // Act & Assert
         mockMvc.perform(multipart("/folders/{folder}/files", folder).file(file))
@@ -132,20 +132,6 @@ class FileControllerTest {
     }
 
     @Test
-    @DisplayName("POST /folders/{folder}/files returns 400 Bad Request when fileService returns empty Optional")
-    void save_EmptyOptional_ReturnsBadRequest() throws Exception {
-        // Arrange
-        UUID folder = UUID.randomUUID();
-        MockMultipartFile file = new MockMultipartFile("file", "sample.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1});
-        when(fileService.save(eq(folder), any(MultipartFile.class))).thenReturn(Optional.empty());
-
-        // Act & Assert
-        mockMvc.perform(multipart("/folders/{folder}/files", folder).file(file))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().string("Failed to save file in folder " + folder));
-    }
-
-    @Test
     @DisplayName("POST /folders/{folder}/files returns 400 Bad Request when FileServerAPIException is thrown")
     void save_DisallowedMediaType_ReturnsBadRequest() throws Exception {
         // Arrange
@@ -161,8 +147,8 @@ class FileControllerTest {
     }
 
     @Test
-    @DisplayName("POST /folders/{folder}/files returns 400 Bad Request when MimeTypeException is thrown")
-    void save_MimeTypeException_ReturnsBadRequest() throws Exception {
+    @DisplayName("POST /folders/{folder}/files returns 500 Internal Server Error without leaking details when MimeTypeException is thrown")
+    void save_MimeTypeException_ReturnsInternalServerError() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
         MockMultipartFile file = new MockMultipartFile("file", "bad.bin", MediaType.APPLICATION_OCTET_STREAM_VALUE, new byte[]{1});
@@ -171,8 +157,8 @@ class FileControllerTest {
 
         // Act & Assert
         mockMvc.perform(multipart("/folders/{folder}/files", folder).file(file))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().string("Unknown mime type"));
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().string("An internal error occurred while processing the file"));
     }
 
     @ParameterizedTest(name = "GET file streams {0} with Content-Disposition {1}")
@@ -218,8 +204,8 @@ class FileControllerTest {
     }
 
     @Test
-    @DisplayName("GET /folders/{folder}/files/{file} returns 400 Bad Request when file is absent")
-    void getByUUID_FileNotFound_ReturnsBadRequest() throws Exception {
+    @DisplayName("GET /folders/{folder}/files/{file} returns 404 Not Found when file is absent")
+    void getByUUID_FileNotFound_ReturnsNotFound() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
         UUID fileId = UUID.randomUUID();
@@ -227,24 +213,24 @@ class FileControllerTest {
 
         // Act & Assert
         mockMvc.perform(get("/folders/{folder}/files/{file}", folder, fileId))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isNotFound())
                 .andExpect(content().string("File " + fileId + " not found in folder " + folder));
 
         verifyNoInteractions(fileUtil);
     }
 
     @Test
-    @DisplayName("GET /folders/{folder}/files/{file} returns 400 Bad Request when IOException occurs")
-    void getByUUID_IOException_ReturnsBadRequest() throws Exception {
+    @DisplayName("GET /folders/{folder}/files/{file} returns 500 Internal Server Error without leaking details when IOException occurs")
+    void getByUUID_IOException_ReturnsInternalServerError() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
         UUID fileId = UUID.randomUUID();
-        when(fileService.getByUUID(folder, fileId)).thenThrow(new IOException("Folder not found"));
+        when(fileService.getByUUID(folder, fileId)).thenThrow(new IOException("/secret/path/error"));
 
         // Act & Assert
         mockMvc.perform(get("/folders/{folder}/files/{file}", folder, fileId))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().string("Folder not found"));
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().string("An internal error occurred while processing the file"));
     }
 
     @Test
@@ -319,8 +305,8 @@ class FileControllerTest {
     }
 
     @Test
-    @DisplayName("GET /folders/{folder}/files/{file}/verify returns 400 Bad Request when file is absent")
-    void isChecksumMatched_FileNotFound_ReturnsBadRequest() throws Exception {
+    @DisplayName("GET /folders/{folder}/files/{file}/verify returns 404 Not Found when file is absent")
+    void isChecksumMatched_FileNotFound_ReturnsNotFound() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
         UUID fileId = UUID.randomUUID();
@@ -329,7 +315,7 @@ class FileControllerTest {
         // Act & Assert
         mockMvc.perform(get("/folders/{folder}/files/{file}/verify", folder, fileId)
                         .param("checksum", "hash"))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isNotFound())
                 .andExpect(content().string("File " + fileId + " not found in folder " + folder));
 
         verifyNoInteractions(fileUtil);
@@ -366,8 +352,8 @@ class FileControllerTest {
     }
 
     @Test
-    @DisplayName("DELETE /folders/{folder}/files/{file} returns 400 Bad Request when file is absent")
-    void delete_FileNotFound_ReturnsBadRequest() throws Exception {
+    @DisplayName("DELETE /folders/{folder}/files/{file} returns 404 Not Found when file is absent")
+    void delete_FileNotFound_ReturnsNotFound() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
         UUID fileId = UUID.randomUUID();
@@ -375,13 +361,13 @@ class FileControllerTest {
 
         // Act & Assert
         mockMvc.perform(delete("/folders/{folder}/files/{file}", folder, fileId))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isNotFound())
                 .andExpect(content().string("File " + fileId + " not found in folder " + folder));
     }
 
     @Test
-    @DisplayName("DELETE /folders/{folder}/files/{file} returns 400 Bad Request when delete throws IOException")
-    void delete_IOException_ReturnsBadRequest() throws Exception {
+    @DisplayName("DELETE /folders/{folder}/files/{file} returns 500 Internal Server Error without leaking details when delete throws IOException")
+    void delete_IOException_ReturnsInternalServerError() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
         UUID fileId = UUID.randomUUID();
@@ -389,11 +375,11 @@ class FileControllerTest {
         FileEntity entity = new FileEntity(filePath, fileId, "png", MediaType.IMAGE_PNG);
 
         when(fileService.getByUUID(folder, fileId)).thenReturn(Optional.of(entity));
-        doThrow(new IOException("Delete failed")).when(fileService).delete(filePath);
+        doThrow(new IOException("/secret/path/delete-failed")).when(fileService).delete(filePath);
 
         // Act & Assert
         mockMvc.perform(delete("/folders/{folder}/files/{file}", folder, fileId))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().string("Delete failed"));
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().string("An internal error occurred while processing the file"));
     }
 }

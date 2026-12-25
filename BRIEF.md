@@ -8,7 +8,6 @@
 
 - **UUID-Scoped Storage:** Organize uploaded files under server-generated UUID folder directories and UUID filenames.
 - **Content-Verified Uploads:** Inspect uploaded byte streams with Apache Tika rather than trusting client-supplied filenames or extensions. Currently supported MIME types are `image/png`, `image/jpeg`, and `application/pdf`.
-- **Image Flattening:** Re-encode uploaded images through `ImageIO` (`FileFlattener`) before writing to disk.
 - **Streaming Downloads & Checksums:** Stream files over HTTP using `StreamingResponseBody` with `inline` disposition for images and `attachment` disposition for PDFs, and verify file integrity with URL-safe Base64 SHA-256 checksums.
 - **High-Concurrency I/O:** Enable Spring Boot virtual threads (`spring.threads.virtual.enabled=true`) for request handling.
 - **Operational Readiness:** Expose Actuator `health` and `info` endpoints, toggleable Swagger UI / OpenAPI docs, and hardened Docker Compose production deployment.
