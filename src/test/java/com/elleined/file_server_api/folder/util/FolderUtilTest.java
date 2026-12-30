@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 
-class FolderUtilImplTest {
+class FolderUtilTest {
 
     @TempDir
     private Path tempDir;
@@ -26,7 +26,7 @@ class FolderUtilImplTest {
     void getUploadPath_HappyPathAndWhitespaceStripping(String padding) throws IOException {
         // Arrange
         String configuredPath = padding + tempDir + padding;
-        FolderUtilImpl folderUtil = new FolderUtilImpl(configuredPath);
+        FolderUtil folderUtil = new FolderUtil(configuredPath);
 
         // Act
         Path actual = folderUtil.getUploadPath();
@@ -40,7 +40,7 @@ class FolderUtilImplTest {
     @DisplayName("getUploadPath: throws NoSuchFileException when configured directory does not exist")
     void getUploadPath_MissingDirectory_ThrowsNoSuchFileException(String missingPath) {
         // Arrange
-        FolderUtilImpl folderUtil = new FolderUtilImpl(missingPath);
+        FolderUtil folderUtil = new FolderUtil(missingPath);
 
         // Act & Assert
         assertThrowsExactly(NoSuchFileException.class, folderUtil::getUploadPath);
@@ -50,7 +50,7 @@ class FolderUtilImplTest {
     @DisplayName("getUploadPath: throws NullPointerException when configured uploadPath is null")
     void getUploadPath_NullUploadPath_ThrowsNullPointerException() {
         // Arrange
-        FolderUtilImpl folderUtil = new FolderUtilImpl(null);
+        FolderUtil folderUtil = new FolderUtil(null);
 
         // Act & Assert
         assertThrows(NullPointerException.class, folderUtil::getUploadPath);

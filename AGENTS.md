@@ -29,25 +29,25 @@ Root package: `com.elleined.file_server_api`
   - `ApplicationConfig` — defines the Apache `Tika` bean.
   - `CORSConfig` — configures `GET`, `POST`, `DELETE` CORS mappings from `allowed-origins`.
 - `exception/`
-  - `FileServerAPIException` — domain exception for file validation/processing failures.
-  - `ExceptionController` — `@ControllerAdvice` mapping `IOException`, `TikaException`, `FileServerAPIException`, `BindException`, and `ConstraintViolationException` to `400 Bad Request`.
+  - `FileServerAPIException` — domain exception for file validation/processing failures (`400 Bad Request`).
+  - `ResourceNotFoundException` — domain exception for missing folders/files (`404 Not Found`).
+  - `ExceptionController` — `@ControllerAdvice` mapping `ResourceNotFoundException` to `404 Not Found`, `FileServerAPIException`/`BindException`/`ConstraintViolationException` to `400 Bad Request`, and `IOException`/`TikaException` to `500 Internal Server Error` with generic messages (without leaking filesystem paths).
 - `folder/` & `folder/util/`
   - `FolderController` (`/folders`)
   - `FolderService` / `FolderServiceImpl`
-  - `FolderUtil` / `FolderUtilImpl` (resolves `upload-path`)
-- `file/`, `file/flattener/`, `file/util/`
+  - `FolderUtil` (concrete service resolving `upload-path`)
+- `file/` & `file/util/`
   - `FileController` (`/folders/{folder}/files`)
   - `FileService` / `FileServiceImpl`
   - `FileDTO` (API JSON response record with snake_case `@JsonProperty` fields)
   - `FileEntity` (internal record carrying `Path`, `UUID`, extension, media type, and `Content-Disposition` helper)
-  - `FileFlattener` / `FileFlattenerImpl` (`ImageIO` re-encoding for uploaded images)
-  - `FileUtil` / `FileUtilImpl` (Tika extension lookup, 8KB-buffered SHA-256 Base64 URL checksum, `StreamingResponseBody`)
+  - `FileUtil` (concrete service with Tika extension lookup, 8KB-buffered SHA-256 Base64 URL checksum, `StreamingResponseBody`)
 
 ## Key Invariants & Conventions
 
 - **Path Safety:** Never accept or concatenate arbitrary user-supplied filenames or path segments. Folder and file identifiers are `UUID`s; resolve filesystem paths with `.normalize()` and `.toRealPath(LinkOption.NOFOLLOW_LINKS)`.
-- **Content Verification:** Detect media types from file contents via `Tika` rather than filename extensions. Keep `allowedMimeTypes` and `FileFlattener` handling consistent if adding new supported file types.
-- **Streaming & Memory Bounds:** Read/write files via `InputStream` / `StreamingResponseBody` with buffered reads (`8192` bytes). Remember the production container runs with a 512M memory limit and read-only root filesystem.
+- **Content Verification:** Detect media types from file contents via `Tika` rather than filename extensions. Keep `ALLOWED_MIME_TYPES` updated when adding new supported file types.
+- **Streaming & Memory Bounds:** Read/write files via `InputStream` / `StreamingResponseBody` (`transferTo` / buffered reads of `8192` bytes). Remember the production container runs with a 512M memory limit and read-only root filesystem.
 - **API & Config Contract:**
   - Base path is `/api/v2/fsa` (`server.servlet.context-path` in `src/main/resources/application.properties`).
   - Keep environment variable names (`PORT`, `UPLOAD_PATH`, `MAX_FILE_SIZE`, `LOG_LEVEL`, `ALLOWED_ORIGINS`, `SPRING_OPENAPI_ENABLED`) aligned across `src/main/resources/application.properties`, `src/test/resources/application.properties`, `deployment/dev/.env.example`, `deployment/prod/.env.example`, `deployment/prod/docker-compose.yaml`, and `README.md`.

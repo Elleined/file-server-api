@@ -15,7 +15,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,12 +47,8 @@ class FolderServiceImplTest {
         when(folderUtil.getUploadPath()).thenReturn(tempDir);
 
         // Act
-        Optional<UUID> savedFolder = folderService.save();
-        assertThat(savedFolder).isPresent();
-        UUID folder = savedFolder.orElseThrow();
-        Optional<Path> createdPathOpt = folderService.getByName(folder);
-        assertThat(createdPathOpt).isPresent();
-        Path createdPath = createdPathOpt.orElseThrow();
+        UUID folder = folderService.save();
+        Path createdPath = folderService.getByName(folder);
 
         // Assert
         assertThat(folder).isNotNull();
@@ -81,11 +76,7 @@ class FolderServiceImplTest {
         when(folderUtil.getUploadPath()).thenReturn(tempDir);
 
         // Act
-        Optional<Path> actualPathOpt = folderService.getByName(folder);
-
-        // Assert
-        assertThat(actualPathOpt).isPresent();
-        Path actualPath = actualPathOpt.orElseThrow();
+        Path actualPath = folderService.getByName(folder);
 
         // Assert
         assertThat(actualPath)

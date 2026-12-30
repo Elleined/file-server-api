@@ -13,6 +13,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,8 +33,6 @@ public class FileServiceImpl implements FileService {
     private final FileUtil fileUtil;
     private final Tika tika;
 
-
-
     public FileServiceImpl(FolderService folderService, FileUtil fileUtil, Tika tika) {
         this.folderService = folderService;
         this.fileUtil = fileUtil;
@@ -41,37 +40,43 @@ public class FileServiceImpl implements FileService {
     }
 
     @Override
-    public Optional<FileDTO> save(UUID folder,
-                                  MultipartFile file) throws NoSuchAlgorithmException, IOException, MimeTypeException, FileServerAPIException {
+    public FileDTO save(UUID folder,
+                        MultipartFile file) throws NoSuchAlgorithmException, IOException, MimeTypeException, FileServerAPIException {
 
-        MediaType realMediaType = MediaType.parseMediaType(tika.detect(file.getInputStream()));
-        if (!ALLOWED_MIME_TYPES.contains(realMediaType))
+        MediaType realMediaType;
+        try (InputStream detectStream = file.getInputStream()) {
+            realMediaType = MediaType.parseMediaType(tika.detect(detectStream));
+        }
+
+        if (!ALLOWED_MIME_TYPES.contains(realMediaType)) {
             throw new FileServerAPIException("File upload failed! only the following mime types are allowed: " + ALLOWED_MIME_TYPES);
+        }
 
         UUID fileId = UUID.randomUUID();
-
         String realExtension = fileUtil.getFileExtension(realMediaType);
         String fileName = fileId + "." + realExtension;
 
-        Path folderPath = folderService.getByName(folder).orElseThrow();
+        Path folderPath = folderService.getByName(folder);
         Path filePath = folderPath.resolve(fileName).normalize();
 
-        Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
+        try (InputStream copyStream = file.getInputStream()) {
+            Files.copy(copyStream, filePath, StandardCopyOption.REPLACE_EXISTING);
+        }
         log.info("File saved successfully: {}", fileName);
 
-        FileDTO fileDTO = new FileDTO(folder, fileId, realExtension, realMediaType, fileUtil.checksum(filePath));
-        return Optional.of(fileDTO);
+        return new FileDTO(folder, fileId, realExtension, realMediaType, fileUtil.checksum(filePath));
     }
 
     @Override
     public Optional<FileEntity> getByUUID(UUID folder,
                                           UUID file) throws IOException, MimeTypeException {
 
-        Path folderPath = folderService.getByName(folder).orElseThrow();
+        Path folderPath = folderService.getByName(folder);
+        String expectedPrefix = file + ".";
 
         try (DirectoryStream<Path> filePaths = Files.newDirectoryStream(folderPath)) {
             for (Path filePath : filePaths) {
-                if (filePath.getFileName().toString().startsWith(file.toString())) {
+                if (filePath.getFileName().toString().startsWith(expectedPrefix)) {
                     MediaType mediaType = MediaType.parseMediaType(tika.detect(filePath));
                     String extension = fileUtil.getFileExtension(mediaType);
                     return Optional.of(new FileEntity(filePath, file, extension, mediaType));
@@ -86,5 +91,4 @@ public class FileServiceImpl implements FileService {
         Files.delete(file);
         log.info("File deleted successfully {}", file);
     }
-
 }

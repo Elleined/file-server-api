@@ -27,7 +27,6 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
-import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -70,7 +69,7 @@ class FileServiceImplTest {
 
     @ParameterizedTest(name = "save persists {0} as .{1} and returns populated FileDTO")
     @MethodSource("allowedMimeTypePayloads")
-    @DisplayName("save: writes allowed file contents to disk and returns Optional<FileDTO>")
+    @DisplayName("save: writes allowed file contents to disk and returns FileDTO")
     void save_HappyPath_AllowedMimeTypes(String mediaType, String extension) throws IOException, MimeTypeException, NoSuchAlgorithmException {
         // Arrange
         String expectedChecksum = "checksum";
@@ -82,15 +81,13 @@ class FileServiceImplTest {
 
         when(tika.detect(any(InputStream.class))).thenReturn(mediaType);
         when(fileUtil.getFileExtension(MediaType.parseMediaType(mediaType))).thenReturn(extension);
-        when(folderService.getByName(folder)).thenReturn(Optional.of(folderPath));
+        when(folderService.getByName(folder)).thenReturn(folderPath);
         when(fileUtil.checksum(any(Path.class))).thenReturn(expectedChecksum);
 
         // Act
-        Optional<FileDTO> result = assertDoesNotThrow(() -> fileService.save(folder, file));
+        FileDTO fileDTO = assertDoesNotThrow(() -> fileService.save(folder, file));
 
         // Assert
-        assertThat(result).isPresent();
-        FileDTO fileDTO = result.orElseThrow();
         assertThat(fileDTO.uploadedAt()).isNotNull();
         assertThat(fileDTO.folder()).isEqualTo(folder);
         assertThat(fileDTO.fileId()).isNotNull();
@@ -126,23 +123,23 @@ class FileServiceImplTest {
     }
 
     @Test
-    @DisplayName("save: throws NoSuchElementException when folderService returns empty Optional")
-    void save_MissingFolder_ThrowsNoSuchElementException() throws IOException, MimeTypeException {
+    @DisplayName("save: propagates NoSuchFileException when folder does not exist")
+    void save_MissingFolder_ThrowsNoSuchFileException() throws IOException, MimeTypeException {
         // Arrange
         UUID folder = UUID.randomUUID();
         MultipartFile file = new MockMultipartFile("file", "sample.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2, 3});
         when(tika.detect(any(InputStream.class))).thenReturn(MediaType.IMAGE_PNG_VALUE);
         when(fileUtil.getFileExtension(MediaType.IMAGE_PNG)).thenReturn("png");
-        when(folderService.getByName(folder)).thenReturn(Optional.empty());
+        when(folderService.getByName(folder)).thenThrow(new NoSuchFileException(folder.toString()));
 
         // Act & Assert
-        assertThrowsExactly(NoSuchElementException.class, () -> fileService.save(folder, file));
+        assertThrowsExactly(NoSuchFileException.class, () -> fileService.save(folder, file));
         verify(folderService).getByName(folder);
     }
 
     @ParameterizedTest(name = "getByUUID resolves {0} file with extension .{1}")
     @MethodSource("allowedMimeTypePayloads")
-    @DisplayName("getByUUID: finds matching file by UUID prefix and returns FileEntity")
+    @DisplayName("getByUUID: finds matching file by UUID prefix with dot and returns FileEntity")
     void getByUUID_HappyPath(String mediaType, String extension) throws IOException, MimeTypeException {
         // Arrange
         UUID folder = UUID.randomUUID();
@@ -151,7 +148,7 @@ class FileServiceImplTest {
         String expectedFileName = file + "." + extension;
         Path expectedFilePath = Files.createFile(folderPath.resolve(expectedFileName));
 
-        when(folderService.getByName(folder)).thenReturn(Optional.of(folderPath));
+        when(folderService.getByName(folder)).thenReturn(folderPath);
         when(tika.detect(expectedFilePath)).thenReturn(mediaType);
         when(fileUtil.getFileExtension(MediaType.parseMediaType(mediaType))).thenReturn(extension);
 
@@ -182,7 +179,7 @@ class FileServiceImplTest {
         Path folderPath = Files.createDirectory(tempDir.resolve(folder.toString()));
         Files.createFile(folderPath.resolve(otherFile + ".png"));
 
-        when(folderService.getByName(folder)).thenReturn(Optional.of(folderPath));
+        when(folderService.getByName(folder)).thenReturn(folderPath);
 
         // Act
         Optional<FileEntity> result = assertDoesNotThrow(() -> fileService.getByUUID(folder, requestedFile));
@@ -194,15 +191,35 @@ class FileServiceImplTest {
     }
 
     @Test
-    @DisplayName("getByUUID: throws NoSuchElementException when folderService returns empty Optional")
-    void getByUUID_MissingFolder_ThrowsNoSuchElementException() throws IOException {
+    @DisplayName("getByUUID: ignores filenames that share the UUID prefix without a dot separator")
+    void getByUUID_PrefixWithoutDot_ReturnsEmpty() throws IOException {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        UUID requestedFile = UUID.randomUUID();
+        Path folderPath = Files.createDirectory(tempDir.resolve(folder.toString()));
+        Files.createFile(folderPath.resolve(requestedFile + "-copy.png"));
+
+        when(folderService.getByName(folder)).thenReturn(folderPath);
+
+        // Act
+        Optional<FileEntity> result = assertDoesNotThrow(() -> fileService.getByUUID(folder, requestedFile));
+
+        // Assert
+        assertThat(result).isEmpty();
+        verify(folderService).getByName(folder);
+        verifyNoInteractions(tika, fileUtil);
+    }
+
+    @Test
+    @DisplayName("getByUUID: propagates NoSuchFileException when folder does not exist")
+    void getByUUID_MissingFolder_ThrowsNoSuchFileException() throws IOException {
         // Arrange
         UUID folder = UUID.randomUUID();
         UUID file = UUID.randomUUID();
-        when(folderService.getByName(folder)).thenReturn(Optional.empty());
+        when(folderService.getByName(folder)).thenThrow(new NoSuchFileException(folder.toString()));
 
         // Act & Assert
-        assertThrowsExactly(NoSuchElementException.class, () -> fileService.getByUUID(folder, file));
+        assertThrowsExactly(NoSuchFileException.class, () -> fileService.getByUUID(folder, file));
         verify(folderService).getByName(folder);
         verifyNoInteractions(tika, fileUtil);
     }

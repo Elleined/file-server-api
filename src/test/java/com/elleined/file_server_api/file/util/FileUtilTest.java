@@ -1,5 +1,6 @@
 package com.elleined.file_server_api.file.util;
 
+import org.apache.tika.mime.MimeTypeException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -22,9 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 
-class FileUtilImplTest {
+class FileUtilTest {
 
-    private final FileUtilImpl fileUtil = new FileUtilImpl();
+    private final FileUtil fileUtil = new FileUtil();
 
     @TempDir
     private Path tempDir;
@@ -45,13 +46,13 @@ class FileUtilImplTest {
     }
 
     @Test
-    @DisplayName("getFileExtension: throws StringIndexOutOfBoundsException for unknown media type with empty extension")
-    void getFileExtension_UnknownMediaType_ThrowsException() {
+    @DisplayName("getFileExtension: throws MimeTypeException for unknown media type with empty extension")
+    void getFileExtension_UnknownMediaType_ThrowsMimeTypeException() {
         // Arrange
         MediaType invalidMediaType = MediaType.parseMediaType("invalid/nonexistent-type");
 
         // Act & Assert
-        assertThrowsExactly(StringIndexOutOfBoundsException.class, () -> fileUtil.getFileExtension(invalidMediaType));
+        assertThrowsExactly(MimeTypeException.class, () -> fileUtil.getFileExtension(invalidMediaType));
     }
 
     @Test
