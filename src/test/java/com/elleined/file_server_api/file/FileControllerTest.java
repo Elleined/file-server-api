@@ -143,7 +143,8 @@ class FileControllerTest {
         // Act & Assert
         mockMvc.perform(multipart("/folders/{folder}/files", folder).file(file))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().string("Disallowed mime type"));
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.detail", is("Disallowed mime type")));
     }
 
     @Test
@@ -158,7 +159,8 @@ class FileControllerTest {
         // Act & Assert
         mockMvc.perform(multipart("/folders/{folder}/files", folder).file(file))
                 .andExpect(status().isInternalServerError())
-                .andExpect(content().string("An internal error occurred while processing the file"));
+                .andExpect(jsonPath("$.status", is(500)))
+                .andExpect(jsonPath("$.detail", is("An internal error occurred while processing the file")));
     }
 
     @ParameterizedTest(name = "GET file streams {0} with Content-Disposition {1}")
@@ -214,7 +216,8 @@ class FileControllerTest {
         // Act & Assert
         mockMvc.perform(get("/folders/{folder}/files/{file}", folder, fileId))
                 .andExpect(status().isNotFound())
-                .andExpect(content().string("File " + fileId + " not found in folder " + folder));
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.detail", is("File " + fileId + " not found in folder " + folder)));
 
         verifyNoInteractions(fileUtil);
     }
@@ -230,7 +233,8 @@ class FileControllerTest {
         // Act & Assert
         mockMvc.perform(get("/folders/{folder}/files/{file}", folder, fileId))
                 .andExpect(status().isInternalServerError())
-                .andExpect(content().string("An internal error occurred while processing the file"));
+                .andExpect(jsonPath("$.status", is(500)))
+                .andExpect(jsonPath("$.detail", is("An internal error occurred while processing the file")));
     }
 
     @Test
@@ -316,7 +320,8 @@ class FileControllerTest {
         mockMvc.perform(get("/folders/{folder}/files/{file}/verify", folder, fileId)
                         .param("checksum", "hash"))
                 .andExpect(status().isNotFound())
-                .andExpect(content().string("File " + fileId + " not found in folder " + folder));
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.detail", is("File " + fileId + " not found in folder " + folder)));
 
         verifyNoInteractions(fileUtil);
     }
@@ -362,7 +367,8 @@ class FileControllerTest {
         // Act & Assert
         mockMvc.perform(delete("/folders/{folder}/files/{file}", folder, fileId))
                 .andExpect(status().isNotFound())
-                .andExpect(content().string("File " + fileId + " not found in folder " + folder));
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.detail", is("File " + fileId + " not found in folder " + folder)));
     }
 
     @Test
@@ -380,6 +386,7 @@ class FileControllerTest {
         // Act & Assert
         mockMvc.perform(delete("/folders/{folder}/files/{file}", folder, fileId))
                 .andExpect(status().isInternalServerError())
-                .andExpect(content().string("An internal error occurred while processing the file"));
+                .andExpect(jsonPath("$.status", is(500)))
+                .andExpect(jsonPath("$.detail", is("An internal error occurred while processing the file")));
     }
 }

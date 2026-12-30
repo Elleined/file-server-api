@@ -1,6 +1,5 @@
 package com.elleined.file_server_api.file.util;
 
-import jakarta.validation.constraints.NotNull;
 import org.apache.tika.mime.MimeTypeException;
 import org.apache.tika.mime.MimeTypes;
 import org.springframework.http.MediaType;
@@ -25,7 +24,7 @@ public class FileUtil {
             MediaType.APPLICATION_PDF
     );
 
-    public String getFileExtension(@NotNull MediaType mediaType) throws MimeTypeException {
+    public String getFileExtension(MediaType mediaType) throws MimeTypeException {
         String extension = MimeTypes.getDefaultMimeTypes()
                 .forName(mediaType.toString())
                 .getExtension();
@@ -37,7 +36,7 @@ public class FileUtil {
         return extension.substring(1);
     }
 
-    public String checksum(@NotNull Path file) throws NoSuchAlgorithmException, IOException {
+    public String checksum(Path file) throws NoSuchAlgorithmException, IOException {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
 
         try (InputStream is = Files.newInputStream(file)) {
@@ -53,7 +52,7 @@ public class FileUtil {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
     }
 
-    public StreamingResponseBody stream(@NotNull Path file) {
+    public StreamingResponseBody stream(Path file) {
         return outputStream -> {
             try (InputStream inputStream = Files.newInputStream(file)) {
                 inputStream.transferTo(outputStream);

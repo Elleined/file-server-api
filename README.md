@@ -53,6 +53,8 @@ Application settings are configured in [src/main/resources/application.propertie
 | `MAX_FILE_SIZE` | Max multipart file and request size | `3MB` | `3MB` |
 | `LOG_LEVEL` | Log level for `com.elleined.file_server_api` | `DEBUG` | `INFO` |
 | `ALLOWED_ORIGINS` | Comma-separated CORS allowed origins | Common localhost ports (`3000`–`9000`) | Set to your prod frontend origin(s) |
+| `ALLOWED_METHODS` | Comma-separated CORS allowed HTTP methods | `GET,POST,DELETE` | `GET,POST,DELETE` |
+| `HEALTH_SHOW_DETAILS` | Actuator health endpoint detail visibility | `always` | `never` |
 | `SPRING_OPENAPI_ENABLED` | Enables OpenAPI docs and Swagger UI | `true` | `false` |
 
 Additional variables in [deployment/prod/.env.example](deployment/prod/.env.example) used by [docker-compose.yaml](deployment/prod/docker-compose.yaml):

@@ -1,5 +1,6 @@
 package com.elleined.file_server_api.folder;
 
+import com.elleined.file_server_api.exception.ResourceNotFoundException;
 import com.elleined.file_server_api.folder.util.FolderUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -9,6 +10,7 @@ import org.springframework.validation.annotation.Validated;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.UUID;
 
@@ -35,17 +37,19 @@ public class FolderServiceImpl implements FolderService {
     }
 
     @Override
-    public Path getByName(UUID folder) throws IOException {
-        return folderUtil.getUploadPath()
-                .resolve(folder.toString())
-                .toRealPath(LinkOption.NOFOLLOW_LINKS);
+    public Path getByName(UUID folder) throws IOException, ResourceNotFoundException {
+        Path uploadPath = folderUtil.getUploadPath();
+        try {
+            return uploadPath.resolve(folder.toString())
+                    .toRealPath(LinkOption.NOFOLLOW_LINKS);
+        } catch (NoSuchFileException _) {
+            throw new ResourceNotFoundException("Folder " + folder + " not found");
+        }
     }
 
     @Override
-    public void delete(UUID folder) throws IOException {
-        Path folderPath = folderUtil.getUploadPath()
-                .resolve(folder.toString())
-                .toRealPath(LinkOption.NOFOLLOW_LINKS);
+    public void delete(UUID folder) throws IOException, ResourceNotFoundException {
+        Path folderPath = getByName(folder);
 
         Files.delete(folderPath);
         log.info("Folder deleted successfully {}", folder);

@@ -1,6 +1,7 @@
 package com.elleined.file_server_api.file;
 
 import com.elleined.file_server_api.exception.FileServerAPIException;
+import com.elleined.file_server_api.exception.ResourceNotFoundException;
 import com.elleined.file_server_api.file.util.FileUtil;
 import com.elleined.file_server_api.folder.FolderService;
 import org.apache.tika.Tika;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.DirectoryStream;
@@ -28,6 +30,7 @@ import static com.elleined.file_server_api.file.util.FileUtil.ALLOWED_MIME_TYPES
 @Validated
 public class FileServiceImpl implements FileService {
     private static final Logger log = LoggerFactory.getLogger(FileServiceImpl.class);
+    private static final int DETECT_MARK_LIMIT = 65_536;
 
     private final FolderService folderService;
     private final FileUtil fileUtil;
@@ -41,35 +44,42 @@ public class FileServiceImpl implements FileService {
 
     @Override
     public FileDTO save(UUID folder,
-                        MultipartFile file) throws NoSuchAlgorithmException, IOException, MimeTypeException, FileServerAPIException {
+                        MultipartFile file) throws NoSuchAlgorithmException, IOException, MimeTypeException, FileServerAPIException, ResourceNotFoundException {
 
-        MediaType realMediaType;
-        try (InputStream detectStream = file.getInputStream()) {
-            realMediaType = MediaType.parseMediaType(tika.detect(detectStream));
+        try (InputStream uploadStream = new BufferedInputStream(file.getInputStream(), DETECT_MARK_LIMIT)) {
+            uploadStream.mark(DETECT_MARK_LIMIT);
+            MediaType realMediaType = MediaType.parseMediaType(tika.detect(uploadStream));
+            uploadStream.reset();
+
+            if (!ALLOWED_MIME_TYPES.contains(realMediaType)) {
+                throw new FileServerAPIException("File upload failed! only the following mime types are allowed: " + ALLOWED_MIME_TYPES);
+            }
+
+            UUID fileId = UUID.randomUUID();
+            String realExtension = fileUtil.getFileExtension(realMediaType);
+            String fileName = fileId + "." + realExtension;
+
+            Path folderPath = folderService.getByName(folder);
+            Path filePath = folderPath.resolve(fileName).normalize();
+
+            Files.copy(uploadStream, filePath, StandardCopyOption.REPLACE_EXISTING);
+
+            String checksum;
+            try {
+                checksum = fileUtil.checksum(filePath);
+            } catch (IOException | NoSuchAlgorithmException ex) {
+                Files.deleteIfExists(filePath);
+                throw ex;
+            }
+
+            log.info("File saved successfully: {}", fileName);
+            return new FileDTO(folder, fileId, realExtension, realMediaType, checksum);
         }
-
-        if (!ALLOWED_MIME_TYPES.contains(realMediaType)) {
-            throw new FileServerAPIException("File upload failed! only the following mime types are allowed: " + ALLOWED_MIME_TYPES);
-        }
-
-        UUID fileId = UUID.randomUUID();
-        String realExtension = fileUtil.getFileExtension(realMediaType);
-        String fileName = fileId + "." + realExtension;
-
-        Path folderPath = folderService.getByName(folder);
-        Path filePath = folderPath.resolve(fileName).normalize();
-
-        try (InputStream copyStream = file.getInputStream()) {
-            Files.copy(copyStream, filePath, StandardCopyOption.REPLACE_EXISTING);
-        }
-        log.info("File saved successfully: {}", fileName);
-
-        return new FileDTO(folder, fileId, realExtension, realMediaType, fileUtil.checksum(filePath));
     }
 
     @Override
     public Optional<FileEntity> getByUUID(UUID folder,
-                                          UUID file) throws IOException, MimeTypeException {
+                                          UUID file) throws IOException, MimeTypeException, ResourceNotFoundException {
 
         Path folderPath = folderService.getByName(folder);
         String expectedPrefix = file + ".";
