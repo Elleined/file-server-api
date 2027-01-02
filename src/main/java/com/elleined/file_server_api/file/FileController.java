@@ -40,7 +40,7 @@ public class FileController {
                                                            @PathVariable("file") UUID file) throws IOException, FileServerAPIException, ResourceNotFoundException, MimeTypeException {
 
         FileEntity fetchedFile = fileService.getByUUID(folder, file)
-                .orElseThrow(() -> new ResourceNotFoundException("File " + file + " not found in folder " + folder));
+                .orElseThrow(() -> new ResourceNotFoundException(this.message(folder, file)));
         StreamingResponseBody response = fileUtil.stream(fetchedFile.filePath());
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, fetchedFile.getContentDisposition())
@@ -54,7 +54,7 @@ public class FileController {
                                      @RequestParam("checksum") String checksum) throws IOException, NoSuchAlgorithmException, FileServerAPIException, ResourceNotFoundException, MimeTypeException {
 
         FileEntity fetchedFile = fileService.getByUUID(folder, file)
-                .orElseThrow(() -> new ResourceNotFoundException("File " + file + " not found in folder " + folder));
+                .orElseThrow(() -> new ResourceNotFoundException(this.message(folder, file)));
         String fetchedFileChecksum = fileUtil.checksum(fetchedFile.filePath());
 
         return MessageDigest.isEqual(
@@ -68,7 +68,12 @@ public class FileController {
                        @PathVariable("file") UUID file) throws IOException, MimeTypeException, FileServerAPIException, ResourceNotFoundException {
 
         FileEntity fetchedFile = fileService.getByUUID(folder, file)
-                .orElseThrow(() -> new ResourceNotFoundException("File " + file + " not found in folder " + folder));
+                .orElseThrow(() -> new ResourceNotFoundException(this.message(folder, file)));
         fileService.delete(fetchedFile.filePath());
+    }
+
+    private String message(UUID folder,
+                           UUID file) {
+        return "File " + file + " not found in folder " + folder;
     }
 }

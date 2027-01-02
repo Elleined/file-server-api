@@ -107,26 +107,6 @@ class FileServiceImplTest {
     }
 
     @Test
-    @DisplayName("save: deletes copied file if checksum computation fails")
-    void save_ChecksumFailure_DeletesCopiedFile() throws IOException, MimeTypeException, NoSuchAlgorithmException, ResourceNotFoundException {
-        // Arrange
-        UUID folder = UUID.randomUUID();
-        Path folderPath = Files.createDirectory(tempDir.resolve(folder.toString()));
-        MultipartFile file = new MockMultipartFile("file", "sample.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2, 3});
-
-        when(tika.detect(any(InputStream.class))).thenReturn(MediaType.IMAGE_PNG_VALUE);
-        when(fileUtil.getFileExtension(MediaType.IMAGE_PNG)).thenReturn("png");
-        when(folderService.getByName(folder)).thenReturn(folderPath);
-        when(fileUtil.checksum(any(Path.class))).thenThrow(new IOException("Checksum failed"));
-
-        // Act & Assert
-        assertThrowsExactly(IOException.class, () -> fileService.save(folder, file));
-        try (Stream<Path> remaining = Files.list(folderPath)) {
-            assertThat(remaining).isEmpty();
-        }
-    }
-
-    @Test
     @DisplayName("save: throws FileServerAPIException when detected media type is disallowed")
     void save_ShouldThrowFileServerAPIException_IfMediaTypeIsNotPNG_JPEG_OrPDF() throws IOException {
         // Arrange

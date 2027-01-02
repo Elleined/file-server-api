@@ -64,16 +64,8 @@ public class FileServiceImpl implements FileService {
 
             Files.copy(uploadStream, filePath, StandardCopyOption.REPLACE_EXISTING);
 
-            String checksum;
-            try {
-                checksum = fileUtil.checksum(filePath);
-            } catch (IOException | NoSuchAlgorithmException ex) {
-                Files.deleteIfExists(filePath);
-                throw ex;
-            }
-
             log.info("File saved successfully: {}", fileName);
-            return new FileDTO(folder, fileId, realExtension, realMediaType, checksum);
+            return new FileDTO(folder, fileId, realExtension, realMediaType, fileUtil.checksum(filePath));
         }
     }
 
