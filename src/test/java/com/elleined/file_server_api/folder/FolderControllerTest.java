@@ -1,5 +1,6 @@
 package com.elleined.file_server_api.folder;
 
+import com.elleined.file_server_api.exception.ResourceNotFoundException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -14,6 +15,7 @@ import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.NoSuchFileException;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.is;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
@@ -22,6 +24,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(FolderController.class)
@@ -57,7 +60,8 @@ class FolderControllerTest {
         // Act & Assert
         mockMvc.perform(post("/folders"))
                 .andExpect(status().isInternalServerError())
-                .andExpect(content().string("An internal error occurred while processing the file"));
+                .andExpect(jsonPath("$.status", is(500)))
+                .andExpect(jsonPath("$.detail", is("An internal error occurred while processing the file")));
     }
 
     @Test
@@ -86,16 +90,31 @@ class FolderControllerTest {
     }
 
     @Test
-    @DisplayName("DELETE /folders/{folder} returns 404 Not Found without leaking path when folder does not exist")
+    @DisplayName("DELETE /folders/{folder} returns 404 Not Found when ResourceNotFoundException is thrown")
     void delete_MissingFolder_ReturnsNotFound() throws Exception {
         // Arrange
         UUID folder = UUID.randomUUID();
-        doThrow(new NoSuchFileException("/secret/path/" + folder)).when(folderService).delete(folder);
+        doThrow(new ResourceNotFoundException("Folder " + folder + " not found")).when(folderService).delete(folder);
 
         // Act & Assert
         mockMvc.perform(delete("/folders/{folder}", folder))
                 .andExpect(status().isNotFound())
-                .andExpect(content().string("Resource not found"));
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.detail", is("Folder " + folder + " not found")));
+    }
+
+    @Test
+    @DisplayName("DELETE /folders/{folder} returns 500 Internal Server Error without leaking path when root UPLOAD_PATH is missing")
+    void delete_MissingUploadPath_ReturnsInternalServerError() throws Exception {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        doThrow(new NoSuchFileException("/secret/upload/root")).when(folderService).delete(folder);
+
+        // Act & Assert
+        mockMvc.perform(delete("/folders/{folder}", folder))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status", is(500)))
+                .andExpect(jsonPath("$.detail", is("An internal error occurred while processing the file")));
     }
 
     @Test
@@ -108,6 +127,7 @@ class FolderControllerTest {
         // Act & Assert
         mockMvc.perform(delete("/folders/{folder}", folder))
                 .andExpect(status().isConflict())
-                .andExpect(content().string("Folder is not empty"));
+                .andExpect(jsonPath("$.status", is(409)))
+                .andExpect(jsonPath("$.detail", is("Folder is not empty")));
     }
 }

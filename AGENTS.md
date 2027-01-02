@@ -27,11 +27,11 @@ Root package: `com.elleined.file_server_api`
 - `FileServerApiApplication.java` — Spring Boot entrypoint.
 - `config/`
   - `ApplicationConfig` — defines the Apache `Tika` bean.
-  - `CORSConfig` — configures `GET`, `POST`, `DELETE` CORS mappings from `allowed-origins`.
+  - `CORSConfig` — configures CORS mappings from `allowed-origins` and `allowed-methods` (`List<String>`).
 - `exception/`
   - `FileServerAPIException` — domain exception for file validation/processing failures (`400 Bad Request`).
   - `ResourceNotFoundException` — domain exception for missing folders/files (`404 Not Found`).
-  - `ExceptionController` — `@ControllerAdvice` mapping `ResourceNotFoundException` to `404 Not Found`, `FileServerAPIException`/`BindException`/`ConstraintViolationException` to `400 Bad Request`, and `IOException`/`TikaException` to `500 Internal Server Error` with generic messages (without leaking filesystem paths).
+  - `ExceptionController` — `@RestControllerAdvice` returning RFC 9457 `ProblemDetail` directly (no logger) and consolidating handlers by HTTP status: `ResourceNotFoundException` → `404`, `DirectoryNotEmptyException` → `409`, `FileServerAPIException`/`BindException`/`ConstraintViolationException` → `400`, and `IOException`/`TikaException` (including missing `UPLOAD_PATH` root) → `500` with generic messages.
 - `folder/` & `folder/util/`
   - `FolderController` (`/folders`)
   - `FolderService` / `FolderServiceImpl`
@@ -50,7 +50,7 @@ Root package: `com.elleined.file_server_api`
 - **Streaming & Memory Bounds:** Read/write files via `InputStream` / `StreamingResponseBody` (`transferTo` / buffered reads of `8192` bytes). Remember the production container runs with a 512M memory limit and read-only root filesystem.
 - **API & Config Contract:**
   - Base path is `/api/v2/fsa` (`server.servlet.context-path` in `src/main/resources/application.properties`).
-  - Keep environment variable names (`PORT`, `UPLOAD_PATH`, `MAX_FILE_SIZE`, `LOG_LEVEL`, `ALLOWED_ORIGINS`, `SPRING_OPENAPI_ENABLED`) aligned across `src/main/resources/application.properties`, `src/test/resources/application.properties`, `deployment/dev/.env.example`, `deployment/prod/.env.example`, `deployment/prod/docker-compose.yaml`, and `README.md`.
+  - Keep environment variable names (`PORT`, `UPLOAD_PATH`, `MAX_FILE_SIZE`, `LOG_LEVEL`, `ALLOWED_ORIGINS`, `ALLOWED_METHODS`, `HEALTH_SHOW_DETAILS`, `SPRING_OPENAPI_ENABLED`) aligned across `src/main/resources/application.properties`, `src/test/resources/application.properties`, `deployment/dev/.env.example`, `deployment/prod/.env.example`, `deployment/prod/docker-compose.yaml`, and `README.md`.
 - **Docker & CI Packaging:**
   - `.github/workflows/ci.yml` runs `./gradlew build --no-daemon` on PRs and pushes to `main`, then builds and pushes `elleined/file-server-api:latest` on pushes to `main`.
   - `Dockerfile` copies `build/libs/file-server-api.jar` and `.dockerignore` ignores everything except `!/build/libs/file-server-api.jar`. Do not change the JAR output path/name without updating both.

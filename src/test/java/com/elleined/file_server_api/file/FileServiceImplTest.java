@@ -1,6 +1,7 @@
 package com.elleined.file_server_api.file;
 
 import com.elleined.file_server_api.exception.FileServerAPIException;
+import com.elleined.file_server_api.exception.ResourceNotFoundException;
 import com.elleined.file_server_api.file.util.FileUtil;
 import com.elleined.file_server_api.folder.FolderService;
 import org.apache.tika.Tika;
@@ -24,7 +25,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
 import java.util.Optional;
@@ -70,7 +70,7 @@ class FileServiceImplTest {
     @ParameterizedTest(name = "save persists {0} as .{1} and returns populated FileDTO")
     @MethodSource("allowedMimeTypePayloads")
     @DisplayName("save: writes allowed file contents to disk and returns FileDTO")
-    void save_HappyPath_AllowedMimeTypes(String mediaType, String extension) throws IOException, MimeTypeException, NoSuchAlgorithmException {
+    void save_HappyPath_AllowedMimeTypes(String mediaType, String extension) throws IOException, MimeTypeException, NoSuchAlgorithmException, ResourceNotFoundException {
         // Arrange
         String expectedChecksum = "checksum";
         byte[] payload = ("content-for-" + extension).getBytes(StandardCharsets.UTF_8);
@@ -107,6 +107,26 @@ class FileServiceImplTest {
     }
 
     @Test
+    @DisplayName("save: deletes copied file if checksum computation fails")
+    void save_ChecksumFailure_DeletesCopiedFile() throws IOException, MimeTypeException, NoSuchAlgorithmException, ResourceNotFoundException {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        Path folderPath = Files.createDirectory(tempDir.resolve(folder.toString()));
+        MultipartFile file = new MockMultipartFile("file", "sample.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2, 3});
+
+        when(tika.detect(any(InputStream.class))).thenReturn(MediaType.IMAGE_PNG_VALUE);
+        when(fileUtil.getFileExtension(MediaType.IMAGE_PNG)).thenReturn("png");
+        when(folderService.getByName(folder)).thenReturn(folderPath);
+        when(fileUtil.checksum(any(Path.class))).thenThrow(new IOException("Checksum failed"));
+
+        // Act & Assert
+        assertThrowsExactly(IOException.class, () -> fileService.save(folder, file));
+        try (Stream<Path> remaining = Files.list(folderPath)) {
+            assertThat(remaining).isEmpty();
+        }
+    }
+
+    @Test
     @DisplayName("save: throws FileServerAPIException when detected media type is disallowed")
     void save_ShouldThrowFileServerAPIException_IfMediaTypeIsNotPNG_JPEG_OrPDF() throws IOException {
         // Arrange
@@ -123,24 +143,24 @@ class FileServiceImplTest {
     }
 
     @Test
-    @DisplayName("save: propagates NoSuchFileException when folder does not exist")
-    void save_MissingFolder_ThrowsNoSuchFileException() throws IOException, MimeTypeException {
+    @DisplayName("save: propagates ResourceNotFoundException when folder does not exist")
+    void save_MissingFolder_ThrowsResourceNotFoundException() throws IOException, MimeTypeException, ResourceNotFoundException {
         // Arrange
         UUID folder = UUID.randomUUID();
         MultipartFile file = new MockMultipartFile("file", "sample.png", MediaType.IMAGE_PNG_VALUE, new byte[]{1, 2, 3});
         when(tika.detect(any(InputStream.class))).thenReturn(MediaType.IMAGE_PNG_VALUE);
         when(fileUtil.getFileExtension(MediaType.IMAGE_PNG)).thenReturn("png");
-        when(folderService.getByName(folder)).thenThrow(new NoSuchFileException(folder.toString()));
+        when(folderService.getByName(folder)).thenThrow(new ResourceNotFoundException("Folder " + folder + " not found"));
 
         // Act & Assert
-        assertThrowsExactly(NoSuchFileException.class, () -> fileService.save(folder, file));
+        assertThrowsExactly(ResourceNotFoundException.class, () -> fileService.save(folder, file));
         verify(folderService).getByName(folder);
     }
 
     @ParameterizedTest(name = "getByUUID resolves {0} file with extension .{1}")
     @MethodSource("allowedMimeTypePayloads")
     @DisplayName("getByUUID: finds matching file by UUID prefix with dot and returns FileEntity")
-    void getByUUID_HappyPath(String mediaType, String extension) throws IOException, MimeTypeException {
+    void getByUUID_HappyPath(String mediaType, String extension) throws IOException, MimeTypeException, ResourceNotFoundException {
         // Arrange
         UUID folder = UUID.randomUUID();
         UUID file = UUID.randomUUID();
@@ -171,7 +191,7 @@ class FileServiceImplTest {
 
     @Test
     @DisplayName("getByUUID: returns Optional.empty when no file matches the requested UUID")
-    void getByUUID_FileNotFound_ReturnsEmpty() throws IOException {
+    void getByUUID_FileNotFound_ReturnsEmpty() throws IOException, ResourceNotFoundException {
         // Arrange
         UUID folder = UUID.randomUUID();
         UUID requestedFile = UUID.randomUUID();
@@ -192,7 +212,7 @@ class FileServiceImplTest {
 
     @Test
     @DisplayName("getByUUID: ignores filenames that share the UUID prefix without a dot separator")
-    void getByUUID_PrefixWithoutDot_ReturnsEmpty() throws IOException {
+    void getByUUID_PrefixWithoutDot_ReturnsEmpty() throws IOException, ResourceNotFoundException {
         // Arrange
         UUID folder = UUID.randomUUID();
         UUID requestedFile = UUID.randomUUID();
@@ -211,15 +231,15 @@ class FileServiceImplTest {
     }
 
     @Test
-    @DisplayName("getByUUID: propagates NoSuchFileException when folder does not exist")
-    void getByUUID_MissingFolder_ThrowsNoSuchFileException() throws IOException {
+    @DisplayName("getByUUID: propagates ResourceNotFoundException when folder does not exist")
+    void getByUUID_MissingFolder_ThrowsResourceNotFoundException() throws IOException, ResourceNotFoundException {
         // Arrange
         UUID folder = UUID.randomUUID();
         UUID file = UUID.randomUUID();
-        when(folderService.getByName(folder)).thenThrow(new NoSuchFileException(folder.toString()));
+        when(folderService.getByName(folder)).thenThrow(new ResourceNotFoundException("Folder " + folder + " not found"));
 
         // Act & Assert
-        assertThrowsExactly(NoSuchFileException.class, () -> fileService.getByUUID(folder, file));
+        assertThrowsExactly(ResourceNotFoundException.class, () -> fileService.getByUUID(folder, file));
         verify(folderService).getByName(folder);
         verifyNoInteractions(tika, fileUtil);
     }
@@ -244,6 +264,6 @@ class FileServiceImplTest {
         Path missingFile = tempDir.resolve(UUID.randomUUID() + ".png");
 
         // Act & Assert
-        assertThrowsExactly(NoSuchFileException.class, () -> fileService.delete(missingFile));
+        assertThrowsExactly(java.nio.file.NoSuchFileException.class, () -> fileService.delete(missingFile));
     }
 }

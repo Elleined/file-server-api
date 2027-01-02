@@ -129,7 +129,8 @@ class FileServerIntegrationTest {
             assertThat(filePath).doesNotExist();
             mockMvc.perform(get("/folders/{folder}/files/{file}", folder, fileDTO.fileId()))
                     .andExpect(status().isNotFound())
-                    .andExpect(content().string("File " + fileDTO.fileId() + " not found in folder " + folder));
+                    .andExpect(jsonPath("$.status", Matchers.is(404)))
+                    .andExpect(jsonPath("$.detail", Matchers.is("File " + fileDTO.fileId() + " not found in folder " + folder)));
         } finally {
             // Clean up the second folder so test artifacts are not left behind
             mockMvc.perform(delete("/folders/{folder}", folder))

@@ -30,7 +30,7 @@ public class FileController {
 
     @PostMapping
     public FileDTO save(@PathVariable("folder") UUID folder,
-                        @RequestPart("file") MultipartFile file) throws IOException, NoSuchAlgorithmException, FileServerAPIException, MimeTypeException {
+                        @RequestPart("file") MultipartFile file) throws IOException, NoSuchAlgorithmException, FileServerAPIException, ResourceNotFoundException, MimeTypeException {
 
         return fileService.save(folder, file);
     }

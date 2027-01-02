@@ -1,5 +1,6 @@
 package com.elleined.file_server_api.folder;
 
+import com.elleined.file_server_api.exception.ResourceNotFoundException;
 import com.elleined.file_server_api.folder.util.FolderUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -42,7 +43,7 @@ class FolderServiceImplTest {
 
     @Test
     @DisplayName("save: creates a new UUID directory under upload path and returns its UUID")
-    void save_HappyPath() throws IOException {
+    void save_HappyPath() throws IOException, ResourceNotFoundException {
         // Arrange
         when(folderUtil.getUploadPath()).thenReturn(tempDir);
 
@@ -69,7 +70,7 @@ class FolderServiceImplTest {
 
     @Test
     @DisplayName("getByName: resolves real path of existing folder without following symlinks")
-    void getByName_HappyPath() throws IOException {
+    void getByName_HappyPath() throws IOException, ResourceNotFoundException {
         // Arrange
         UUID folder = UUID.randomUUID();
         Path expectedPath = Files.createDirectory(tempDir.resolve(folder.toString()));
@@ -87,14 +88,26 @@ class FolderServiceImplTest {
     }
 
     @Test
-    @DisplayName("getByName: throws NoSuchFileException when folder does not exist")
-    void getByName_MissingFolder_ThrowsNoSuchFileException() throws IOException {
+    @DisplayName("getByName: throws ResourceNotFoundException when folder does not exist")
+    void getByName_MissingFolder_ThrowsResourceNotFoundException() throws IOException {
         // Arrange
         UUID missingFolder = UUID.randomUUID();
         when(folderUtil.getUploadPath()).thenReturn(tempDir);
 
         // Act & Assert
-        assertThrowsExactly(NoSuchFileException.class, () -> folderService.getByName(missingFolder));
+        assertThrowsExactly(ResourceNotFoundException.class, () -> folderService.getByName(missingFolder));
+        verify(folderUtil).getUploadPath();
+    }
+
+    @Test
+    @DisplayName("getByName: propagates NoSuchFileException when root upload path does not exist")
+    void getByName_MissingUploadPath_PropagatesNoSuchFileException() throws IOException {
+        // Arrange
+        UUID folder = UUID.randomUUID();
+        when(folderUtil.getUploadPath()).thenThrow(new NoSuchFileException("/missing/upload"));
+
+        // Act & Assert
+        assertThrowsExactly(NoSuchFileException.class, () -> folderService.getByName(folder));
         verify(folderUtil).getUploadPath();
     }
 
@@ -107,7 +120,7 @@ class FolderServiceImplTest {
 
     @Test
     @DisplayName("delete: removes existing empty folder from disk")
-    void delete_HappyPath() throws IOException {
+    void delete_HappyPath() throws IOException, ResourceNotFoundException {
         // Arrange
         UUID folder = UUID.randomUUID();
         Path expectedPath = Files.createDirectory(tempDir.resolve(folder.toString()));
@@ -122,14 +135,14 @@ class FolderServiceImplTest {
     }
 
     @Test
-    @DisplayName("delete: throws NoSuchFileException when folder does not exist")
-    void delete_MissingFolder_ThrowsNoSuchFileException() throws IOException {
+    @DisplayName("delete: throws ResourceNotFoundException when folder does not exist")
+    void delete_MissingFolder_ThrowsResourceNotFoundException() throws IOException {
         // Arrange
         UUID missingFolder = UUID.randomUUID();
         when(folderUtil.getUploadPath()).thenReturn(tempDir);
 
         // Act & Assert
-        assertThrowsExactly(NoSuchFileException.class, () -> folderService.delete(missingFolder));
+        assertThrowsExactly(ResourceNotFoundException.class, () -> folderService.delete(missingFolder));
         verify(folderUtil).getUploadPath();
     }
 
